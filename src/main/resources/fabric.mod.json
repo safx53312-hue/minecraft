@@ -8,6 +8,7 @@
   "environment": "*",
   "entrypoints": {
     "main": ["dev.stagecraft.mod.Stage"],
+    "client": ["dev.stagecraft.client.StageClient"],
     "fabric-gametest": ["dev.stagecraft.test.GameTests"]
   },
   "mixins": ["stagecraft.mixins.json"],

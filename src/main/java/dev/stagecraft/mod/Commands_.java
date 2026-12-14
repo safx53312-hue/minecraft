@@ -707,6 +707,13 @@ final class Commands_ {
                 Vec3 p = src.getPosition();
                 t.dx = p.x - f.x; t.dy = p.y - f.y; t.dz = p.z - f.z;
             }
+            case "keyhere" -> {
+                // correct the path so that at this recorded tick the Actor is where you are standing
+                int tick = num(a[3]);
+                Timeline.Frame f = t.frames.get(Math.max(0, Math.min(tick, t.frames.size() - 1)));
+                Vec3 at = src.getPosition();
+                t.key(tick, at.x - f.x - t.dx, at.y - f.y - t.dy, at.z - f.z - t.dz, Easing.SMOOTH);
+            }
             case "key" -> t.key(num(a[3]), dec(a[4]), dec(a[5]), dec(a[6]), a.length > 7 ? en(Easing.class, a[7]) : Easing.SMOOTH);
             case "copy" -> {
                 Timeline.Track c = Store.GSON.fromJson(Store.GSON.toJson(t), Timeline.Track.class);
@@ -717,7 +724,7 @@ final class Commands_ {
             case "delete" -> { tracks.remove(t.name); s.project.bots.values().forEach(p -> { if (t.name.equals(p.track)) p.track = null; }); }
             case "assign" -> one(s, a[3]).track = t.name;
             case "pause" -> t.paused = !t.paused;
-            default -> throw new IllegalArgumentException("list trim speed offset move here key copy delete assign pause");
+            default -> throw new IllegalArgumentException("list trim speed offset move here key keyhere copy delete assign pause");
         }
         return "OK";
     }
