@@ -57,7 +57,7 @@ final class Recorder {
             f.x = s.getX(); f.y = s.getY(); f.z = s.getZ();
             f.yaw = s.getYRot(); f.pitch = s.getXRot(); f.head = s.getYHeadRot();
             f.sneak = s.isShiftKeyDown(); f.sprint = s.isSprinting(); f.ground = s.onGround();
-            f.slot = s.getInventory().selected;
+            f.slot = s.getInventory().selected; f.pose = s.getPose().ordinal();
 
             int size = s.getInventory().getContainerSize();
             boolean first = t.last == null;

@@ -8,10 +8,10 @@ public final class Timeline {
 
     public static final class Frame {
         public double x, y, z; public float yaw, pitch, head;
-        public boolean sneak, sprint, ground; public int slot;
+        public boolean sneak, sprint, ground; public int slot, pose;
         public Frame copy() {
             Frame f = new Frame(); f.x = x; f.y = y; f.z = z; f.yaw = yaw; f.pitch = pitch; f.head = head;
-            f.sneak = sneak; f.sprint = sprint; f.ground = ground; f.slot = slot; return f;
+            f.sneak = sneak; f.sprint = sprint; f.ground = ground; f.slot = slot; f.pose = pose; return f;
         }
     }
     /** type: swing, attack, useStart, useStop, useBlock, break, drop, swap, equip, pose, say. */
@@ -49,6 +49,48 @@ public final class Timeline {
             keys.removeIf(k -> k.tick == tick);
             Key k = new Key(); k.tick = tick; k.dx = x; k.dy = y; k.dz = z; k.easing = easing;
             keys.add(k); keys.sort(Comparator.comparingInt(a -> a.tick));
+        }
+
+        /** A copy of recorded ticks from..to (inclusive), with their events and corrections baked in. */
+        public Track cut(int from, int to) {
+            Track out = new Track();
+            out.name = name; out.actorId = actorId; out.dim = dim;
+            from = Math.max(0, from); to = Math.min(to < 0 ? frames.size() - 1 : to, frames.size() - 1);
+            for (int i = from; i <= to; i++) {
+                Frame f = frames.get(i).copy();
+                double[] c = correction(i);
+                f.x += dx + c[0]; f.y += dy + c[1]; f.z += dz + c[2];
+                out.frames.add(f);
+            }
+            for (Event e : events) if (e.tick >= from && e.tick <= to) out.events.add(moved(e, e.tick - from));
+            return out;
+        }
+        /** Move the whole recording so it starts at x,y,z, turned by yaw degrees around that point. */
+        public void relocate(double x, double y, double z, float yaw) {
+            if (frames.isEmpty()) return;
+            double ox = frames.get(0).x, oy = frames.get(0).y, oz = frames.get(0).z;
+            double r = Math.toRadians(yaw), sin = Math.sin(r), cos = Math.cos(r);
+            for (Frame f : frames) {
+                double px = f.x - ox, pz = f.z - oz;
+                f.x = x + px * cos - pz * sin; f.z = z + px * sin + pz * cos; f.y = y + f.y - oy;
+                f.yaw += yaw; f.head += yaw;
+            }
+            for (Event e : events) if (e.type.equals("useBlock") || e.type.equals("break")) {
+                double px = e.x + 0.5 - ox, pz = e.z + 0.5 - oz;
+                e.x = (int) Math.floor(x + px * cos - pz * sin); e.z = (int) Math.floor(z + px * sin + pz * cos);
+                e.y = (int) Math.floor(y + e.y - oy);
+            }
+        }
+        public void append(Track next) {
+            int base = frames.size();
+            for (Frame f : next.frames) frames.add(f.copy());
+            for (Event e : next.events) events.add(moved(e, base + e.tick));
+            trimEnd = -1;
+        }
+        private static Event moved(Event e, int tick) {
+            Event n = new Event(tick, e.type, e.data);
+            n.x = e.x; n.y = e.y; n.z = e.z; n.n = e.n;
+            return n;
         }
 
         /** The pose at a scene tick, or null when the track has not started or is empty. */

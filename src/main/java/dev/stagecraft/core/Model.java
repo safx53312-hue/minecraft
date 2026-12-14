@@ -14,7 +14,8 @@ public final class Model {
     public enum Style { AUTO, SWORD, AXE_SHIELD, TRIDENT, BOW, CROSSBOW, MACE }
     public enum Role { FIGHTER, CHARGER, DEFENDER, RANGED, GUARD, SCOUT, MEDIC, PROTECTOR }
     public enum OrderType { IDLE, STOP, HOLD, FOLLOW, PROTECT, GUARD, HELP, ATTACK, ATTACK_ENEMIES, FREE_FOR_ALL,
-        ADVANCE, RETREAT, REGROUP, DEFEND, FLEE, WANDER, CHEER, KNEEL, SCATTER }
+        ADVANCE, RETREAT, REGROUP, DEFEND, FLEE, WANDER, CHEER, KNEEL, SCATTER,
+        MOVE, TALK, PACE, LOOK, SHIELD, SURROUND, MARCH }
     public enum DeathPolicy { REMAIN_DEAD, RESPAWN, RETURN_HOME, RESET_WITH_SCENE, REMOVE }
     public enum StopPolicy { PAUSE, KEEP, DESPAWN_TEMPORARY, RESET }
     public enum DeathSceneEffect { CONTINUE, PAUSE, STOP }
@@ -73,6 +74,8 @@ public final class Model {
         public Map<Integer, String> inventory = new TreeMap<>();
         public Map<String, String> relationships = new LinkedHashMap<>();
         public String personality = "", goals = "";
+        public String lookAt, zone, script;
+        public Double courage;
         public List<String> dialogue = new ArrayList<>();
     }
 
@@ -94,6 +97,12 @@ public final class Model {
         /** Blocks per second that reactions travel through the group. */
         public double reactionSpeed = 12;
         public Objective objective;
+        /** Battle plan: what the group does when its objective succeeds or fails. */
+        public Order onSuccess, onFail;
+        /** Overrides for how much each morale event counts. */
+        public Map<String, Double> moraleWeights = new LinkedHashMap<>();
+        /** What broken morale does: flee, desperate or protect. */
+        public String onBroken = "flee";
     }
 
     public static final class Kit { public Map<Integer, String> slots = new TreeMap<>(); }
@@ -105,6 +114,38 @@ public final class Model {
         public int maxBots = 200;
         /** Optional stage box; used for block restore and out-of-bounds handling. */
         public Pos boundsMin, boundsMax;
+        public boolean blockDamage = true, shiftSwapStops = true;
+        /** What other characters do while you record: normal, tracks or still. */
+        public String duringRecording = "normal";
+    }
+
+    /** Crowd area with its own behavior and reactions (event name -> behavior). */
+    public static final class Zone {
+        public Pos pos = new Pos(); public double radius = 6;
+        public OrderType behavior = OrderType.WANDER; public Mood mood;
+        public Formation.Spec formation;
+        public Map<String, OrderType> reactions = new LinkedHashMap<>();
+    }
+    /** Characters who arrive at (or leave through) a mark at a scene time. */
+    public static final class Wave { public int tick; public String selector, mark; public boolean exit; }
+    public static final class Move { public int tick; public String who, action; }
+    /** Name, skin and kit choices used when spawning copies of a template. */
+    public static final class Pool { public List<String> names = new ArrayList<>(), skins = new ArrayList<>(), kits = new ArrayList<>(); }
+
+    public static Map<String, List<Move>> defaultCombos() {
+        Map<String, List<Move>> all = new LinkedHashMap<>();
+        all.put("exchange", combo("0 a attack", "0 b block", "14 b dodge", "24 b attack", "30 a knockback", "50 a recover"));
+        all.put("takedown", combo("0 a attack", "2 b stagger", "14 a attack", "16 b stumble", "30 a attack", "32 b fall"));
+        all.put("disarm", combo("0 a attack", "0 b block", "10 a attack", "12 b disarm", "14 b push"));
+        return all;
+    }
+    private static List<Move> combo(String... steps) {
+        List<Move> out = new ArrayList<>();
+        for (String s : steps) {
+            String[] a = s.split(" ");
+            Move m = new Move(); m.tick = Integer.parseInt(a[0]); m.who = a[1]; m.action = a[2]; out.add(m);
+        }
+        return out;
     }
 
     public static final class Project {
@@ -119,7 +160,18 @@ public final class Model {
         public Map<String, Camera.Shot> cameras = new LinkedHashMap<>();
         public Map<String, Integer> markers = new TreeMap<>();
         public Settings settings = new Settings();
+        public Map<String, Script> scripts = new LinkedHashMap<>();
+        public Map<String, Pos> marks = new LinkedHashMap<>();
+        public Map<String, Zone> zones = new LinkedHashMap<>();
+        public List<Wave> waves = new ArrayList<>();
+        public List<String> phases = new ArrayList<>();
+        public Map<String, List<Move>> combos = defaultCombos();
+        public Map<Integer, String> cuts = new TreeMap<>();
+        public Map<String, Pool> pools = new LinkedHashMap<>();
+        public double bpm = 120; public int beatOffset = 0;
         public String note = "";
+
+        public int beatTick(int beat) { return beatOffset + (int) Math.round(beat * 1200.0 / bpm); }
 
         public Profile bot(String name) {
             for (Profile p : bots.values()) if (p.name.equalsIgnoreCase(name)) return p;

@@ -14,7 +14,7 @@ public final class CoreTest {
     }
 
     public static void main(String[] args) {
-        timeline(); behavior(); formations(); paths(); cues(); cameraAndMorale(); saving();
+        timeline(); clips(); scripts(); behavior(); formations(); paths(); cues(); cameraAndMorale(); saving();
         System.out.println("PASS: " + checks + " checks");
         performance();
     }
@@ -41,6 +41,27 @@ public final class CoreTest {
         check(t.between(-1, 0).size() == 2, "trimmed start events play");
         t.trim(0, -1); t.key(100, 0, 0, 10, Easing.LINEAR); check(Math.abs(t.sample(50).z - 5) < 1e-9, "keyframe blend");
         for (int s = 0; s < 101; s++) check(t.sample(s).x == t.sample(s).x, "repeatable");
+    }
+    static void clips() {
+        Timeline.Track t = track(20);
+        t.events.add(new Timeline.Event(6, "swing", ""));
+        Timeline.Track c = t.cut(5, 9);
+        check(c.frames.size() == 5 && c.frames.get(0).x == 5 && c.events.get(0).tick == 1, "cut");
+        c.relocate(100, 0, 0, 90);
+        check(Math.abs(c.frames.get(4).x - 100) < 1e-9 && Math.abs(c.frames.get(4).z - 4) < 1e-9, "turned clip");
+        c.append(t.cut(5, 9));
+        check(c.frames.size() == 10 && c.events.size() == 2 && c.events.get(1).tick == 6, "append");
+    }
+    static void scripts() {
+        Script s = new Script();
+        Script.Step a = new Script.Step(); a.tick = 5; a.command = "stage say @self hi"; s.steps.add(a);
+        Script.Step b = new Script.Step(); b.when = "hit"; b.command = "x"; s.steps.add(b);
+        Script.Runner r = new Script.Runner();
+        check(r.poll(s, "Bo", 4, x -> false).isEmpty(), "not yet");
+        check(r.poll(s, "Bo", 5, x -> false).equals(List.of("stage say Bo hi")), "timed step");
+        check(r.poll(s, "Bo", 6, x -> true).equals(List.of("x")) && r.poll(s, "Bo", 7, x -> true).isEmpty(), "conditional once");
+        Project pr = new Project();
+        check(pr.beatTick(4) == 40 && pr.combos.containsKey("exchange"), "beats and combos");
     }
     static Project army() {
         Project pr = new Project();

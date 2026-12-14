@@ -49,6 +49,12 @@ public final class Behavior {
         if (p.order != null) return new Decision(p.order, "individual order");
         if (squad != null && squad.order != null) return new Decision(squad.order, "squad " + squad.name);
         if (faction != null && faction.order != null) return new Decision(faction.order, "faction " + faction.name);
+        Zone zone = p.zone == null ? null : pr.zones.get(p.zone);
+        if (zone != null) {
+            Order o = new Order(zone.behavior, null);
+            o.pos = zone.pos;
+            return new Decision(o, "zone " + p.zone);
+        }
         for (String tag : TAG_PRIORITY) {
             if (!tags.contains(tag)) continue;
             Order o = p.tagOverrides.getOrDefault(tag, pr.tagRules.get(tag));

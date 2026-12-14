@@ -8,7 +8,8 @@ public final class Morale {
     public enum State { BROKEN, HESITANT, STEADY, CONFIDENT }
 
     public static void apply(Group g, Event e) {
-        double d = switch (e) {
+        Double custom = g.moraleWeights.get(e.name());
+        double d = custom != null ? custom : switch (e) {
             case ALLY_DOWN -> -0.06; case LEADER_DOWN -> -0.30; case ENEMY_DOWN -> 0.05;
             case ENEMY_LEADER_DOWN -> 0.25; case RALLY -> 0.25; case OBJECTIVE_WON -> 0.20; case OBJECTIVE_LOST -> -0.25;
         };

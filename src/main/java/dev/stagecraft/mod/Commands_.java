@@ -32,7 +32,14 @@ final class Commands_ {
         "undo | redo | /start | pause | resume | stop | restart | reset | setstart | bounds <x y z x y z> | captureblocks",
         "camera <key|orbit|follow|lookat|play|stop|delete|list> ... | cue <name> <trigger> <arg> [delay] : <command> | cue <fire|delete|list> [name]",
         "react <sel> <stagger|stumble|fall|push|injured|recover|disarm|shieldbreak|kneel|stand|jump|wave> | look <sel> <name> | say <name> <text>",
-        "scene <save|load|delete|list> [name] [force] | take <save|load|list> <name> [note] | marker <name> | markers <on|off> | rehearse | config <key> <value>"
+        "scene <save|load|delete|list> [name] [force] | take <save|load|list> <name> [note] | marker <name> | markers <on|off> | rehearse | config <key> <value>",
+        "duplicate <name> <new> | template <save name bot|names|skins|kits name a,b|delete|list> | mark <set|go sel|delete|list> <name>",
+        "combo <list|play name a b|add name sec a|b action> | clip <save name track [from to]|apply name actor|append name actor|delete|list>",
+        "script <name> <at sec|when cond arg> : <command> | script <name> <show|delete|assign sel> | phase <n|next|name n text>",
+        "zone <create name radius behavior|name assign sel|behavior|mood|on event b|react event|delete> | wave <enter|exit sec sel mark|clear>",
+        "gesture <sel> <nod|shake|bow|point|clap|wave|kneel|lie|stand> | disarm <sel> | handoff <a> <b> | mood <sel> <mood> [0-1] [seconds]",
+        "slowmo <ticks-per-second|off> [seconds] | speed <x> | seek <sec> | subtitle <text> | music <bpm> [offset] | cut <sec|bN> <shot> | cut follow on|off",
+        "reveal <actor> <lookat> [shot|-] [sound] | continuity | cleanup | sync [director|timeline]"
     };
 
     private static final Deque<String> UNDO = new ArrayDeque<>(), REDO = new ArrayDeque<>();
@@ -113,7 +120,7 @@ final class Commands_ {
         String reply = "OK";
         switch (a[0]) {
             case "help" -> reply = String.join("\n", HELP);
-            case "egg" -> player(src).getInventory().add(Items_.egg());
+            case "egg" -> player(src).getInventory().add(new net.minecraft.world.item.ItemStack(ActorEggItem.EGG));
             case "start" -> { s.startCountdown(); reply = null; }
             case "pause" -> s.paused = true;
             case "resume" -> { s.paused = false; s.playing = true; }
@@ -135,9 +142,7 @@ final class Commands_ {
                 int shown = 0;
                 for (Profile p : pr.bots.values()) {
                     if (shown++ == 30) { b.append("\n... ").append(pr.bots.size() - 30).append(" more"); break; }
-                    String doing = !p.present ? "absent" : p.dead ? "dead" : s.recorder.recording(p.id) ? "RECORDING"
-                        : p.frozen ? "frozen" : s.playing && p.playback && p.track != null ? "playing " + p.track
-                        : p.active && (p.mode == Mode.NPC || p.autonomous) ? "autonomous" : "present, idle";
+                    String doing = s.doing(p);
                     b.append('\n').append(p.name).append(": ").append(doing);
                 }
                 reply = b.toString();
@@ -190,6 +195,7 @@ final class Commands_ {
             case "release" -> s.release(player(src));
             case "record" -> {
                 if (a[1].equals("stop")) s.stopRecording();
+                else if (a[1].equals("preview")) { s.reset(); pick(s, a[2]).forEach(p -> p.playback = true); s.startCountdown(); }
                 else {
                     List<Profile> l = pick(s, a[2]);
                     ServerPlayer me = player(src);
@@ -212,14 +218,8 @@ final class Commands_ {
                 if (b != null) s.later(1 + Morale.delayTicks(b.position().distanceTo(o), 14), () -> s.react(p, a[2]));
             });
             case "look" -> {
-                ServerPlayer t = s.server.getPlayerList().getPlayerByName(a[2]);
-                if (t == null) throw new IllegalStateException("No player " + a[2]);
-                for (Profile p : pick(s, a[1])) {
-                    BotPlayer b = s.bot(p.id);
-                    if (b == null || b == t) continue;
-                    double[] v = Camera.lookFrom(b.getX(), b.getEyeY(), b.getZ(), new double[]{t.getX(), t.getEyeY(), t.getZ()});
-                    b.setYRot((float) v[3]); b.setYHeadRot((float) v[3]); b.setXRot((float) v[4]);
-                }
+                if (!a[2].equals("none") && s.production.point(a[2]) == null) throw new IllegalStateException("Look at a player, a mark, x,y,z or none");
+                pick(s, a[1]).forEach(p -> p.lookAt = a[2].equals("none") ? null : a[2]);
             }
             case "say" -> { s.broadcast("<" + one(s, a[1]).name + "> " + tail(line, 2)); reply = null; }
             case "scene", "take" -> reply = sceneCmd(s, a, line);
@@ -235,9 +235,100 @@ final class Commands_ {
                     case "onleave" -> st.onLeave = en(StopPolicy.class, a[2]);
                     case "ondeath" -> st.onDeath = en(DeathSceneEffect.class, a[2]);
                     case "maxbots" -> st.maxBots = Math.max(1, num(a[2]));
-                    default -> throw new IllegalArgumentException("friendlyfire cinematic onstop onleave ondeath maxbots");
+                    case "blockdamage" -> st.blockDamage = bool(a[2]);
+                    case "stopkey" -> st.shiftSwapStops = bool(a[2]);
+                    case "duringrecording" -> {
+                        if (!List.of("normal", "tracks", "still").contains(a[2])) throw new IllegalArgumentException("normal tracks still");
+                        st.duringRecording = a[2];
+                    }
+                    default -> throw new IllegalArgumentException("friendlyfire cinematic onstop onleave ondeath maxbots blockdamage stopkey duringrecording");
                 }
             }
+            case "sync" -> { Sync.full(s, player(src), a.length > 1 ? a[1] : ""); reply = null; }
+            case "duplicate" -> {
+                Profile from = one(s, a[1]);
+                if (s.bot(from.id) != null) from.inventory = Items_.snapshot(s.bot(from.id));
+                Profile p = copy(from);
+                p.id = UUID.randomUUID().toString(); p.name = a[2]; p.track = null; p.dead = false; p.active = false;
+                p.home = Stage.at(src.getLevel(), src.getPosition(), src.getRotation().y, 0);
+                s.add(p);
+                reply = "Copied " + from.name + " to " + p.name;
+            }
+            case "template" -> reply = template(s, a);
+            case "mark" -> reply = mark(src, s, a);
+            case "combo" -> reply = combo(s, a);
+            case "clip" -> reply = clip(src, s, a);
+            case "script" -> reply = script(s, a, line);
+            case "zone" -> reply = zone(src, s, a);
+            case "wave" -> {
+                if (a[1].equals("clear")) pr.waves.clear();
+                else {
+                    Wave w = new Wave();
+                    w.exit = a[1].equals("exit");
+                    w.tick = (int) (dec(a[2]) * 20); w.selector = a[3]; w.mark = a[4];
+                    if (!pr.marks.containsKey(w.mark)) throw new IllegalStateException("No mark " + w.mark);
+                    pr.waves.add(w);
+                }
+            }
+            case "phase" -> {
+                if (a[1].equals("name")) {
+                    int i = num(a[2]);
+                    while (pr.phases.size() <= i) pr.phases.add("phase " + pr.phases.size());
+                    pr.phases.set(i, tail(line, 3));
+                } else {
+                    s.phase = a[1].equals("next") ? s.phase + 1 : num(a[1]);
+                    s.signal("PHASE:" + s.phase);
+                    reply = "Phase " + s.phase + (s.phase < pr.phases.size() ? " (" + pr.phases.get(s.phase) + ")" : "");
+                }
+            }
+            case "gesture" -> pick(s, a[1]).forEach(p -> s.react(p, a[2]));
+            case "disarm" -> pick(s, a[1]).forEach(s.production::disarm);
+            case "handoff" -> s.production.handoff(one(s, a[1]), one(s, a[2]));
+            case "mood" -> {
+                Mood m = en(Mood.class, a[2]);
+                double intensity = a.length > 3 ? dec(a[3]) : 0.7;
+                int ticks = a.length > 4 ? (int) (dec(a[4]) * 20) : 0;
+                for (Profile p : pick(s, a[1])) {
+                    Mood before = p.mood; double was = p.moodIntensity;
+                    p.mood = m; p.moodIntensity = intensity;
+                    if (ticks > 0) s.later(ticks, () -> { p.mood = before; p.moodIntensity = was; });
+                }
+            }
+            case "slowmo" -> {
+                if (a[1].equals("off")) s.production.restoreSpeed();
+                else s.production.slowMotion((float) dec(a[1]), a.length > 2 ? dec(a[2]) : 3);
+            }
+            case "speed" -> s.rate = Math.max(0.1, Math.min(4, dec(a[1])));
+            case "seek" -> s.seek((int) (dec(a[1]) * 20));
+            case "subtitle" -> s.production.subtitle(tail(line, 1));
+            case "music" -> { pr.bpm = Math.max(20, dec(a[1])); pr.beatOffset = a.length > 2 ? (int) (dec(a[2]) * 20) : 0; }
+            case "cut" -> {
+                if (a[1].equals("clear")) pr.cuts.clear();
+                else if (a[1].equals("follow")) {
+                    UUID u = player(src).getUUID();
+                    if (bool(a[2])) s.production.followingCuts.add(u); else { s.production.followingCuts.remove(u); s.stopCamera(player(src)); }
+                } else {
+                    int tick = a[1].startsWith("b") ? pr.beatTick(num(a[1].substring(1))) : (int) (dec(a[1]) * 20);
+                    if (a[2].equals("none")) pr.cuts.remove(tick); else pr.cuts.put(tick, a[2]);
+                }
+            }
+            case "reveal" -> {
+                Profile p = one(s, a[1]);
+                p.lookAt = a[2];
+                if (a.length > 3 && !a[3].equals("-")) s.playCamera(player(src), a[3]);
+                if (a.length > 4) s.command("execute at " + p.name + " run playsound " + a[4] + " master @a");
+            }
+            case "continuity" -> {
+                int gone = 0;
+                for (Profile p : pr.bots.values()) {
+                    BotPlayer b = s.bot(p.id);
+                    if (p.dead || b == null) { p.present = false; gone++; continue; }
+                    p.home = Stage.at(b.serverLevel(), b.position(), b.getYRot(), b.getXRot());
+                    p.inventory = Items_.snapshot(b);
+                }
+                reply = "Survivors' places and equipment are now the start point; " + gone + " marked absent. Save it with /stage scene save <name>.";
+            }
+            case "cleanup" -> reply = "Removed " + s.production.clearDebris() + " leftover items and projectiles";
             default -> throw new IllegalArgumentException("Unknown command. See /stage help");
         }
         s.save();
@@ -278,6 +369,16 @@ final class Commands_ {
             p.seed = p.name.hashCode() ^ (varySeed == null ? 0 : varySeed);
             double[] w = Formation.rotate(slots.get(i), yaw);
             p.home = Stage.at(src.getLevel(), src.getPosition().add(w[0], 0, w[1]), yaw, 0);
+            Pool pool = template == null ? null : s.project.pools.get(template.name);
+            if (pool != null) {
+                Random pick = new Random(p.seed);
+                if (!pool.skins.isEmpty()) p.skin = pool.skins.get(pick.nextInt(pool.skins.size()));
+                if (!pool.kits.isEmpty()) {
+                    Kit k = s.project.kits.get(p.kit = pool.kits.get(pick.nextInt(pool.kits.size())));
+                    if (k != null) p.inventory = new TreeMap<>(k.slots);
+                }
+                if (i < pool.names.size() && s.project.bot(pool.names.get(i)) == null) p.name = pool.names.get(i);
+            }
             if (r != null) {
                 p.temperament = Temperament.values()[r.nextInt(Temperament.values().length)];
                 p.difficulty = Difficulty.values()[r.nextInt(4)];
@@ -326,11 +427,204 @@ final class Commands_ {
             case "defense" -> p.defense = dec(v);
             case "speed" -> p.speed = dec(v);
             case "personality" -> p.personality = rest;
+            case "lookat" -> p.lookAt = v.equals("none") ? null : v;
+            case "zone" -> p.zone = v.equals("none") ? null : v;
+            case "script" -> p.script = v.equals("none") ? null : v;
+            case "courage" -> p.courage = Math.max(0, Math.min(1, dec(v)));
+            case "kit" -> p.kit = v.equals("none") ? null : v;
+            case "relationship" -> p.relationships.put(v, rest.substring(v.length()).trim());
+            case "dialogue" -> p.dialogue.add(rest);
+            case "name" -> rename(s, p, v);
+            case "custom.reaction", "custom.delay", "custom.aim", "custom.strafe", "custom.block", "custom.crit", "custom.retreat" -> {
+                if (p.custom == null) p.custom = new Stats.Skill();
+                p.difficulty = Difficulty.CUSTOM;
+                switch (key.substring(7)) {
+                    case "reaction" -> p.custom.reactionTicks = num(v);
+                    case "delay" -> p.custom.attackDelayTicks = num(v);
+                    case "aim" -> p.custom.aimErrorDegrees = dec(v);
+                    case "strafe" -> p.custom.strafe = dec(v);
+                    case "block" -> p.custom.blockChance = dec(v);
+                    case "crit" -> p.custom.critChance = dec(v);
+                    default -> p.custom.retreatHealth = dec(v);
+                }
+            }
             case "goals" -> p.goals = rest;
             default -> throw new IllegalArgumentException("Unknown setting " + key);
         }
         bot = s.bot(p.id);
         if (bot != null) s.applyBody(bot, p);
+    }
+
+    private static void rename(Stage s, Profile p, String name) {
+        if (!name.matches("[A-Za-z0-9_]{1,16}")) throw new IllegalStateException("Names are 1-16 letters, digits or _");
+        if (s.project.bot(name) != null || s.server.getPlayerList().getPlayerByName(name) != null)
+            throw new IllegalStateException("The name " + name + " is already in use");
+        BotPlayer b = s.bot(p.id);
+        if (b != null) p.inventory = Items_.snapshot(b);
+        Pos here = b == null ? p.home : Stage.at(b.serverLevel(), b.position(), b.getYRot(), b.getXRot());
+        s.despawn(p.id);
+        p.name = name;
+        if (p.present && !p.dead) s.spawn(p, here);
+    }
+
+    private static String template(Stage s, String[] a) {
+        var all = s.project.templates;
+        switch (a[1]) {
+            case "list" -> { return all.isEmpty() ? "No templates" : String.join(", ", all.keySet()); }
+            case "save" -> {
+                Profile p = one(s, a[3]);
+                if (s.bot(p.id) != null) p.inventory = Items_.snapshot(s.bot(p.id));
+                all.put(a[2], copy(p));
+                all.get(a[2]).name = a[2];
+            }
+            case "delete" -> all.remove(a[2]);
+            case "names", "skins", "kits" -> {
+                Pool pool = s.project.pools.computeIfAbsent(a[2], k -> new Pool());
+                List<String> list = a[1].equals("names") ? pool.names : a[1].equals("skins") ? pool.skins : pool.kits;
+                list.clear();
+                list.addAll(List.of(a[3].split(",")));
+            }
+            default -> throw new IllegalArgumentException("list save delete names skins kits");
+        }
+        return "OK";
+    }
+
+    private static String mark(CommandSourceStack src, Stage s, String[] a) {
+        var marks = s.project.marks;
+        switch (a[1]) {
+            case "list" -> { return marks.isEmpty() ? "No marks" : String.join(", ", marks.keySet()); }
+            case "set" -> marks.put(a[2], Stage.at(src.getLevel(), src.getPosition(), src.getRotation().y, src.getRotation().x));
+            case "delete" -> marks.remove(a[2]);
+            case "go" -> {
+                Pos m = marks.get(a[3]);
+                if (m == null) throw new IllegalStateException("No mark " + a[3]);
+                for (Profile p : pick(s, a[2])) {
+                    Order o = new Order(OrderType.MOVE, null); o.pos = m; p.order = o; p.active = true;
+                }
+            }
+            default -> throw new IllegalArgumentException("set go delete list");
+        }
+        return "OK";
+    }
+
+    private static String combo(Stage s, String[] a) {
+        var combos = s.project.combos;
+        switch (a[1]) {
+            case "list" -> { return String.join(", ", combos.keySet()); }
+            case "play" -> s.production.combo(a[2], one(s, a[3]), one(s, a[4]));
+            case "add" -> {
+                Move m = new Move(); m.tick = (int) (dec(a[3]) * 20); m.who = a[4]; m.action = a[5];
+                if (!m.who.equals("a") && !m.who.equals("b")) throw new IllegalArgumentException("Performer is a or b");
+                if (!List.of("attack", "block", "dodge", "knockback", "stagger", "stumble", "push", "fall", "recover", "jump", "disarm", "shieldbreak", "kneel", "stand", "injured").contains(m.action))
+                    throw new IllegalArgumentException("Unknown action " + m.action);
+                combos.computeIfAbsent(a[2], k -> new ArrayList<>()).add(m);
+            }
+            case "delete" -> combos.remove(a[2]);
+            default -> throw new IllegalArgumentException("list play add delete");
+        }
+        return "OK";
+    }
+
+    /** The clip library lives beside the scenes, so clips can be reused in any scene. */
+    private static String clip(CommandSourceStack src, Stage s, String[] a) {
+        switch (a[1]) {
+            case "list" -> { return String.join(", ", s.store.list("clips")); }
+            case "save" -> {
+                Timeline.Track t = s.project.tracks.get(a[3]);
+                if (t == null) throw new IllegalStateException("No track " + a[3]);
+                if (s.store.exists("clips", a[2])) throw new IllegalStateException("A clip called " + a[2] + " already exists");
+                int from = a.length > 4 ? num(a[4]) : 0, to = a.length > 5 ? num(a[5]) : -1;
+                s.store.write("clips", a[2], t.cut(from, to));
+            }
+            case "apply", "append" -> {
+                Timeline.Track c = s.store.read("clips", a[2], Timeline.Track.class);
+                if (c == null || c.frames.isEmpty()) throw new IllegalStateException("No clip " + a[2]);
+                Profile p = one(s, a[3]);
+                BotPlayer b = s.bot(p.id);
+                if (b == null) throw new IllegalStateException(p.name + " is not in the world");
+                snapshot(s);
+                Timeline.Track current = p.track == null ? null : s.project.tracks.get(p.track);
+                if (a[1].equals("append") && current != null && !current.frames.isEmpty()) {
+                    Timeline.Frame end = current.frames.get(current.end());
+                    current.trimEnd = -1;
+                    c.relocate(end.x + current.dx, end.y + current.dy, end.z + current.dz, end.yaw - c.frames.get(0).yaw);
+                    c.frames.forEach(f -> { f.x -= current.dx; f.y -= current.dy; f.z -= current.dz; });
+                    current.append(c);
+                } else {
+                    c.relocate(b.getX(), b.getY(), b.getZ(), b.getYRot() - c.frames.get(0).yaw);
+                    c.name = p.name + "_" + a[2];
+                    c.actorId = p.id;
+                    c.dim = b.level().dimension().location().toString();
+                    s.project.tracks.put(c.name, c);
+                    p.track = c.name;
+                }
+            }
+            case "delete" -> s.store.delete("clips", a[2]);
+            default -> throw new IllegalArgumentException("list save apply append delete");
+        }
+        return "OK";
+    }
+
+    /** script <name> at <seconds> : cmd | script <name> when <condition> <arg> : cmd | assign <name> <sel> */
+    private static String script(Stage s, String[] a, String line) {
+        var scripts = s.project.scripts;
+        if (a[1].equals("list")) return scripts.isEmpty() ? "No scripts" : String.join(", ", scripts.keySet());
+        if (a[2].equals("show")) {
+            Script x = scripts.get(a[1]);
+            if (x == null) throw new IllegalStateException("No script " + a[1]);
+            return String.join("\n", x.steps.stream().map(st -> (st.when == null ? "at " + st.tick / 20.0 : "when " + st.when + " " + st.arg) + " : " + st.command).toList());
+        }
+        if (a[2].equals("delete")) { scripts.remove(a[1]); return "Deleted"; }
+        if (a[2].equals("assign")) { pick(s, a[3]).forEach(p -> p.script = a[1]); return "Assigned"; }
+        int colon = line.indexOf(" : ");
+        if (colon < 0) throw new IllegalArgumentException("script <name> at <seconds> : <command>");
+        Script.Step st = new Script.Step();
+        if (a[2].equals("at")) st.tick = (int) (dec(a[3]) * 20);
+        else if (a[2].equals("when")) {
+            if (!List.of("hit", "died", "leader_down", "order", "phase", "health_below", "near").contains(a[3]))
+                throw new IllegalArgumentException("hit died leader_down order phase health_below near");
+            st.when = a[3];
+            st.arg = a[4].equals(":") ? "" : a[4];
+        } else throw new IllegalArgumentException("at | when | show | delete | assign");
+        String cmd = line.substring(colon + 3);
+        st.command = cmd.startsWith("/") ? cmd.substring(1) : cmd;
+        scripts.computeIfAbsent(a[1], k -> new Script()).steps.add(st);
+        return "Script " + a[1] + " has " + scripts.get(a[1]).steps.size() + " step(s)";
+    }
+
+    private static String zone(CommandSourceStack src, Stage s, String[] a) {
+        var zones = s.project.zones;
+        if (a[1].equals("list")) return zones.isEmpty() ? "No zones" : String.join(", ", zones.keySet());
+        if (a[1].equals("create")) {
+            Zone z = new Zone();
+            z.pos = Stage.at(src.getLevel(), src.getPosition(), src.getRotation().y, 0);
+            if (a.length > 3) z.radius = dec(a[3]);
+            if (a.length > 4) z.behavior = en(OrderType.class, a[4]);
+            zones.put(a[2], z);
+            return "Zone " + a[2] + " created here";
+        }
+        Zone z = zones.get(a[1]);
+        if (z == null) throw new IllegalStateException("No zone " + a[1]);
+        switch (a[2]) {
+            case "assign" -> pick(s, a[3]).forEach(p -> { p.zone = a[1]; p.order = null; p.active = true; });
+            case "behavior" -> z.behavior = en(OrderType.class, a[3]);
+            case "mood" -> { z.mood = en(Mood.class, a[3]); s.project.bots.values().stream().filter(p -> a[1].equals(p.zone)).forEach(p -> p.mood = z.mood); }
+            case "on" -> z.reactions.put(a[3], en(OrderType.class, a[4]));
+            case "react" -> {
+                // the reaction travels outward from whoever runs the command
+                OrderType how = z.reactions.get(a[3]) != null ? z.reactions.get(a[3]) : en(OrderType.class, a[3]);
+                Vec3 origin = src.getPosition();
+                for (Profile p : s.project.bots.values()) {
+                    if (!a[1].equals(p.zone)) continue;
+                    BotPlayer b = s.bot(p.id);
+                    if (b == null) continue;
+                    s.later(1 + Morale.delayTicks(b.position().distanceTo(origin), 10), () -> { p.order = new Order(how, null); p.order.pos = z.pos; });
+                }
+            }
+            case "delete" -> { zones.remove(a[1]); s.project.bots.values().forEach(p -> { if (a[1].equals(p.zone)) p.zone = null; }); }
+            default -> throw new IllegalArgumentException("assign behavior mood on react delete");
+        }
+        return "OK";
     }
 
     private static String groupCmd(CommandSourceStack src, Stage s, String[] a) {
@@ -355,6 +649,18 @@ final class Commands_ {
             }
             case "morale" -> { g.startMorale = Math.max(0, Math.min(1, dec(a[4]))); g.morale = g.startMorale; }
             case "reactionspeed" -> g.reactionSpeed = dec(a[4]);
+            case "death" -> { DeathPolicy d = en(DeathPolicy.class, a[4]); members(s, g).forEach(p -> p.death = d); }
+            case "style" -> { g.style = en(Style.class, a[4]); members(s, g).forEach(p -> p.style = g.style); }
+            case "weight" -> g.moraleWeights.put(en(Morale.Event.class, a[4]).name(), dec(a[5]));
+            case "onbroken" -> {
+                if (!List.of("flee", "desperate", "protect").contains(a[4])) throw new IllegalArgumentException("flee desperate protect");
+                g.onBroken = a[4];
+            }
+            case "plan" -> {
+                Order o = a[5].equals("none") ? null : new Order(en(OrderType.class, a[5]), a.length > 6 ? a[6] : null);
+                if (o != null) o.pos = Stage.at(src.getLevel(), src.getPosition(), src.getRotation().y, 0);
+                if (a[4].equals("success")) g.onSuccess = o; else g.onFail = o;
+            }
             case "order" -> g.order = a[4].equals("none") ? null : new Order(en(OrderType.class, a[4]), a.length > 5 ? a[5] : null);
             case "formation" -> {
                 Formation.Spec f = new Formation.Spec();
@@ -369,7 +675,7 @@ final class Commands_ {
             case "objective" -> {
                 Objective o = new Objective();
                 o.type = a[4];
-                if (!List.of("defend", "capture", "escort", "escape").contains(o.type)) throw new IllegalArgumentException("defend capture escort escape");
+                if (!List.of("defend", "capture", "escort", "escape", "rescue").contains(o.type)) throw new IllegalArgumentException("defend capture escort escape rescue");
                 o.pos = Stage.at(src.getLevel(), src.getPosition(), 0, 0);
                 if (a.length > 5) o.radius = dec(a[5]);
                 g.objective = o;
@@ -462,7 +768,8 @@ final class Commands_ {
         Cues.Cue c = cues.computeIfAbsent(head[1], n -> new Cues.Cue());
         c.trigger = en(Cues.Trigger.class, head[2]);
         c.arg = head[3];
-        if (c.trigger == Cues.Trigger.TIME) c.arg = String.valueOf((int) (dec(head[3]) * 20));
+        if (c.trigger == Cues.Trigger.TIME) c.arg = String.valueOf(head[3].startsWith("b")
+            ? s.project.beatTick(num(head[3].substring(1))) : (int) (dec(head[3]) * 20));
         if (c.trigger == Cues.Trigger.ENTER) { c.pos = Stage.at(src.getLevel(), src.getPosition(), 0, 0); }
         if (head.length > 4) c.delayTicks = num(head[4]);
         String cmd = line.substring(colon + 3);

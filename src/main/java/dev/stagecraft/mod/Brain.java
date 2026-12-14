@@ -33,8 +33,16 @@ final class Brain {
         Order order = d.order();
         status = order.type + " (" + d.source() + ")";
 
-        Morale.State morale = faction == null ? Morale.State.STEADY : Morale.state(faction.morale, Stats.body(p).courage);
-        if (morale == Morale.State.BROKEN) { order = new Order(OrderType.FLEE, null); status = "fleeing (morale broken)"; }
+        double courage = p.courage != null ? p.courage : Stats.body(p).courage;
+        Morale.State morale = faction == null ? Morale.State.STEADY : Morale.state(faction.morale, courage);
+        if (morale == Morale.State.BROKEN) {
+            switch (faction.onBroken) {
+                case "desperate" -> { morale = Morale.State.CONFIDENT; skill.retreatHealth = 0; skill.attackDelayTicks = 0; skill.blockChance *= 0.3; }
+                case "protect" -> order = new Order(OrderType.PROTECT, null);
+                default -> order = new Order(OrderType.FLEE, null);
+            }
+            status = "morale broken";
+        }
 
         if (nextThink-- <= 0) {
             nextThink = Math.max(2, skill.reactionTicks) + random.nextInt(3);
@@ -45,7 +53,9 @@ final class Brain {
         }
         bot.zza = 0; bot.xxa = 0; bot.setJumping(false); bot.setSprinting(false);
         if (attackWait > 0) attackWait--;
-        if (kneeling && order.type != OrderType.KNEEL) { kneeling = false; bot.setShiftKeyDown(false); }
+        if (order.type != OrderType.SHIELD && p.role == Role.MEDIC && heal(stage, bot, p)) return;
+        if (p.role == Role.SCOUT) bot.setSprinting(true);
+        if (kneeling && order.type != OrderType.KNEEL && order.type != OrderType.SHIELD) { kneeling = false; bot.setShiftKeyDown(false); }
 
         switch (order.type) {
             case IDLE, STOP, HOLD -> {
@@ -53,6 +63,43 @@ final class Brain {
                 if (target != null) { face(bot, target.getEyePosition(), skill); if (bot.distanceTo(target) < 3.2) melee(stage, bot, p, skill); }
             }
             case KNEEL -> { kneeling = true; bot.setShiftKeyDown(true); }
+            case MOVE -> {
+                if (order.pos == null) return;
+                Vec3 to = vec(order.pos);
+                if (bot.position().distanceTo(to) > 0.7) moveTo(bot, to, bot.position().distanceTo(to) > 10, 0.6);
+                else if ("exit".equals(order.arg)) { stage.later(1, () -> stage.despawn(p.id)); p.active = false; }
+                else { bot.setYRot(order.pos.yaw); bot.setYHeadRot(order.pos.yaw); }
+            }
+            case MARCH -> {
+                Vec3 to = order.pos != null ? vec(order.pos) : vec(p.home);
+                Vec3 slot = stage.formationOffset(p, order.pos != null ? order.pos.yaw : 0);
+                moveTo(bot, to.add(slot), false, 0.6);
+            }
+            case PACE -> {
+                Vec3 base = order.pos != null ? vec(order.pos) : vec(p.home);
+                double side = (bot.tickCount / 120) % 2 == 0 ? 4 : -4;
+                moveTo(bot, base.add(side, 0, 0), false, 0.6);
+            }
+            case TALK, LOOK -> {
+                ServerPlayer other = stage.nearest(bot, 8, o -> true);
+                if (other != null) face(bot, other.getEyePosition(), skill);
+                if (order.type == OrderType.TALK && random.nextInt(40) == 0) bot.swing(InteractionHand.MAIN_HAND, true);
+                if (order.type == OrderType.TALK && random.nextInt(60) == 0) bot.setXRot(20);
+            }
+            case SHIELD -> {
+                kneeling = true;
+                bot.setShiftKeyDown(true);
+                if (!bot.isUsingItem() && bot.getOffhandItem().is(Items.SHIELD)) bot.startUsingItem(InteractionHand.OFF_HAND);
+            }
+            case SURROUND -> {
+                ServerPlayer t = order.arg != null ? stage.find(order.arg, bot) : target;
+                if (t != null) {
+                    double a = (p.seed % 360) * Math.PI / 180;
+                    Vec3 spot = t.position().add(Math.sin(a) * 4, 0, Math.cos(a) * 4);
+                    if (bot.position().distanceTo(spot) > 1) moveTo(bot, spot, true, 0.8);
+                    else face(bot, t.getEyePosition(), skill);
+                }
+            }
             case CHEER -> {
                 if (bot.onGround() && random.nextInt(12) == 0) bot.setJumping(true);
                 if (random.nextInt(8) == 0) bot.swing(InteractionHand.MAIN_HAND, true);
@@ -88,6 +135,23 @@ final class Brain {
             }
         }
         separate(stage, bot);
+    }
+
+    /** Medics walk to a hurt ally and patch them up: 4 health every 3 seconds. */
+    private boolean heal(Stage stage, BotPlayer bot, Profile p) {
+        ServerPlayer hurt = stage.nearest(bot, 16, o -> {
+            Profile other = stage.profileOf(o);
+            return other != null && stage.project.allied(p, other) && o.getHealth() < o.getMaxHealth() * 0.6f;
+        });
+        if (hurt == null) return false;
+        status = "healing " + hurt.getScoreboardName();
+        if (bot.distanceTo(hurt) > 2.5) { goTo(bot, hurt.position(), true); return true; }
+        face(bot, hurt.getEyePosition(), new Stats.Skill());
+        if (bot.tickCount % 60 == 0) {
+            bot.swing(InteractionHand.MAIN_HAND, true);
+            hurt.heal(4);
+        }
+        return true;
     }
 
     // ---- targets ----
@@ -234,7 +298,8 @@ final class Brain {
         bot.xxa = (float) (strafeDir * skill.strafe * 0.7);
         if (dist < 1.6) bot.zza = -0.5f;
         if (shieldTicks > 0) { if (--shieldTicks == 0) bot.stopUsingItem(); return; }
-        if (bot.getOffhandItem().is(Items.SHIELD) && attackWait > 2 && random.nextDouble() < skill.blockChance * 0.15) {
+        double guard = p.role == Role.DEFENDER ? 2 : p.role == Role.CHARGER ? 0.3 : 1;
+        if (bot.getOffhandItem().is(Items.SHIELD) && attackWait > 2 && random.nextDouble() < skill.blockChance * 0.15 * guard) {
             bot.startUsingItem(InteractionHand.OFF_HAND);
             shieldTicks = 10 + random.nextInt(10);
             return;
