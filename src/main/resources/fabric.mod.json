@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "stagecraft",
+  "version": "${version}",
+  "name": "Stagecraft",
+  "description": "Simulated players, Actor control, recording, battles and cameras for scripted videos.",
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": { "main": ["dev.stagecraft.mod.Stage"] },
+  "mixins": ["stagecraft.mixins.json"],
+  "depends": { "minecraft": "1.21.1", "fabricloader": ">=0.16.14", "fabric-api": "*", "java": ">=21" }
+}
