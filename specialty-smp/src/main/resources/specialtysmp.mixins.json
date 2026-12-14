@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "smp.specialty.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": ["LivingEntityMixin", "NetworkHandlerMixin"],
+  "injectors": { "defaultRequire": 1 }
+}
