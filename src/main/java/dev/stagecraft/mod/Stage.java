@@ -225,7 +225,6 @@ public final class Stage implements ModInitializer {
         GameProfile game = new GameProfile(UUID.fromString(p.id), p.name);
         BotPlayer bot = new BotPlayer(server, level, game, p.id);
         server.getPlayerList().placeNewPlayer(new FakeConnection(), bot, CommonListenerCookie.createInitial(game, false));
-        bot.unsetRemoved();
         bot.gameMode.changeGameModeForPlayer(GameType.SURVIVAL);
         bot.teleportTo(level, where.x, where.y, where.z, where.yaw, where.pitch);
         bot.setYHeadRot(where.yaw);
@@ -274,7 +273,6 @@ public final class Stage implements ModInitializer {
             ServerLevel level = level(here.dim);
             BotPlayer nb = new BotPlayer(server, level, game, p.id);
             server.getPlayerList().placeNewPlayer(new FakeConnection(), nb, CommonListenerCookie.createInitial(game, false));
-            nb.unsetRemoved();
             nb.teleportTo(level, here.x, here.y, here.z, here.yaw, here.pitch);
             bots.put(p.id, nb);
             applyBody(nb, p);

@@ -18,6 +18,5 @@ public final class FakeConnection extends Connection {
     @Override public void send(Packet<?> packet, PacketSendListener listener, boolean flush) {}
     @Override public void setReadOnly() {}
     @Override public void handleDisconnection() {}
-    @Override public void setListenerForServerboundPacket(PacketListener listener) {}
     @Override public <T extends PacketListener> void setupInboundProtocol(ProtocolInfo<T> info, T listener) {}
 }
