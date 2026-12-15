@@ -90,6 +90,7 @@ public final class Stage implements ModInitializer {
             .register(entries -> entries.accept(ActorEggItem.EGG));
         net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry.playS2C()
             .register(dev.stagecraft.net.StatePayload.TYPE, dev.stagecraft.net.StatePayload.CODEC);
+        Skins.register();
         CommandRegistrationCallback.EVENT.register((d, registry, env) -> Commands_.register(d, this));
         ServerLifecycleEvents.SERVER_STARTED.register(this::open);
         ServerLifecycleEvents.SERVER_STOPPING.register(s -> close());
@@ -97,6 +98,7 @@ public final class Stage implements ModInitializer {
         ServerPlayConnectionEvents.DISCONNECT.register((handler, s) -> onLeave(handler.player));
         ServerPlayConnectionEvents.JOIN.register((handler, sender, s) -> {
             ServerPlayer p = handler.player;
+            if (!(p instanceof BotPlayer) && get() != null) Skins.sendAll(p);
             if (!(p instanceof BotPlayer) && get() != null && stashes.byPlayer.containsKey(p.getStringUUID()))
                 later(1, () -> restoreStash(p));
         });
@@ -246,7 +248,9 @@ public final class Stage implements ModInitializer {
         applyBody(bot, p);
         bot.setHealth(bot.getMaxHealth());
         if (!p.inventory.isEmpty()) Items_.restore(bot, p.inventory);
-        if (p.skin != null) applySkin(p, p.skin);
+        if (p.skin != null && !p.skin.isEmpty()) {
+            try { applySkin(p, p.skin); } catch (IllegalStateException missing) { LOG.warn("{}: {}", p.name, missing.getMessage()); }
+        }
         return bot;
     }
     void applyBody(BotPlayer bot, Profile p) {
@@ -272,7 +276,11 @@ public final class Stage implements ModInitializer {
     }
     /** Skins need the server to reach Mojang. The character is re-created so clients see the new texture. */
     void applySkin(Profile p, String skinName) {
+        if (skinName.isEmpty()) { p.skin = null; Skins.announce(p); return; }
+        String file = Skins.resolve(skinName);
+        if (file != null) { p.skin = file; Skins.announce(p); return; }
         p.skin = skinName;
+        Skins.announce(p); // clears a PNG skin on clients if there was one
         SkullBlockEntity.fetchGameProfile(skinName).thenAccept(found -> server.execute(() -> {
             BotPlayer b = bots.get(p.id);
             if (found.isEmpty() || b == null) return;

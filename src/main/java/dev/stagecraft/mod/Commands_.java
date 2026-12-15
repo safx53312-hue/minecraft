@@ -33,7 +33,7 @@ final class Commands_ {
         "camera <key|orbit|follow|lookat|play|stop|free|delete|list> ... | menu <name> (inventory) | cue <name> <trigger> <arg> [delay] : <command> | cue <fire|delete|list> [name]",
         "react <sel> <stagger|stumble|fall|push|injured|recover|disarm|shieldbreak|kneel|stand|jump|wave> | look <sel> <name> | say <name> <text>",
         "scene <save|load|delete|list> [name] [force] | take <save|load|list> <name> [note] | marker <name> | markers <on|off> | rehearse | config <key> <value>",
-        "duplicate <name> <new> | template <save name bot|names|skins|kits name a,b|delete|list> | mark <set|go sel|delete|list> <name>",
+        "skins | duplicate <name> <new> | template <save name bot|names|skins|kits name a,b|delete|list> | mark <set|go sel|delete|list> <name>",
         "combo <list|play name a b|add name sec a|b action> | clip <save name track [from to]|apply name actor|append name actor|delete|list>",
         "script <name> <at sec|when cond arg> : <command> | script <name> <show|delete|assign sel|preview sel|remove n> | phase <n|next|name n text>",
         "zone <create name radius behavior|name assign sel|behavior|mood|on event b|react event|delete> | wave <enter|exit sec sel mark|clear>",
@@ -272,6 +272,8 @@ final class Commands_ {
                 s.add(p);
                 reply = "Copied " + from.name + " to " + p.name;
             }
+            case "skins" -> reply = Skins.list().isEmpty() ? "No skin PNGs yet. Add one in the character screen, or put 64x64 PNGs in <world>/stagecraft/skins/"
+                : "Skin PNGs: " + String.join(", ", Skins.list()) + " (use: stage set <who> skin file:<name>)";
             case "template" -> reply = template(s, a);
             case "mark" -> reply = mark(src, s, a);
             case "combo" -> reply = combo(s, a);
@@ -441,7 +443,7 @@ final class Commands_ {
             case "respawndelay" -> p.respawnDelayTicks = Math.max(1, num(v) * 20);
             case "targetlost" -> p.targetLost = en(TargetLost.class, v);
             case "outofbounds" -> p.outOfBounds = en(OutOfBounds.class, v);
-            case "skin" -> s.applySkin(p, v);
+            case "skin" -> s.applySkin(p, v.equals("none") ? "" : v);
             case "track" -> p.track = v.equals("none") ? null : v;
             case "health" -> p.health = dec(v);
             case "damage" -> p.damage = dec(v);

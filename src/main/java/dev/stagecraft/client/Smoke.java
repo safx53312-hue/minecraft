@@ -176,6 +176,33 @@ final class Smoke {
         });
         pressAll(l -> !l.equals("Back") && !l.equals("Delete"));
 
+        // a PNG skin from this computer: upload, wear, and see it taken up by the client
+        then(10, () -> {
+            try {
+                var image = new com.mojang.blaze3d.platform.NativeImage(64, 64, true);
+                for (int x = 0; x < 64; x++) for (int y = 0; y < 64; y++) image.setPixelRGBA(x, y, 0xFF2030F0 ^ (x * 4 << 8));
+                var dir = SkinClient.folder();
+                java.nio.file.Files.createDirectories(dir);
+                image.writeToFile(dir.resolve("My Test Skin.png"));
+                image.close();
+                var small = new com.mojang.blaze3d.platform.NativeImage(32, 32, true);
+                small.writeToFile(dir.resolve("small.png"));
+                small.close();
+            } catch (java.io.IOException e) { throw new IllegalStateException(e); }
+            if (SkinClient.upload(SkinClient.folder().resolve("small.png")) != null) throw new IllegalStateException("a 32x32 skin was accepted");
+            String name = SkinClient.upload(SkinClient.folder().resolve("My Test Skin.png"));
+            if (!"My_Test_Skin".equals(name)) throw new IllegalStateException("skin name was " + name);
+        });
+        send(20, "stage set Smoke2 skin file:My_Test_Skin");
+        then(40, () -> {
+            var info = mc.getConnection().getOnlinePlayers().stream().filter(p -> p.getProfile().getName().equals("Smoke2")).findFirst().orElseThrow();
+            if (!SkinClient.wears(info.getProfile().getId())) throw new IllegalStateException("the PNG skin was not applied on the client");
+            if (!info.getSkin().texture().getPath().startsWith("skins/my_test_skin")) throw new IllegalStateException("PlayerInfo did not use it: " + info.getSkin().texture());
+            LOG.info("PNG skin applied: {}", info.getSkin().texture());
+        });
+        then(5, () -> mc.setScreen(new SkinScreen("Smoke2")));
+        expect(SkinScreen.class);
+
         // the world itself, with characters drawn and in the tab list
         then(20, () -> {
             mc.setScreen(null);

@@ -39,6 +39,7 @@ public final class StageClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         if (Boolean.getBoolean("stagecraft.smoke")) Smoke.install();
+        SkinClient.register();
         ColorProviderRegistry.ITEM.register((stack, layer) -> layer == 0 ? 0xFF2F6FB5 : 0xFFF2C14E, ActorEggItem.EGG);
 
         KeyMapping director = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.stagecraft.director",

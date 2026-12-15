@@ -13,6 +13,7 @@ public final class Store {
     public static final Gson GSON = new GsonBuilder().create();
     private final Path root;
     public Store(Path root) { this.root = root; }
+    public Path root() { return root; }
 
     public static String safe(String name) {
         if (!name.matches("[A-Za-z0-9_-]{1,48}")) throw new IllegalArgumentException("Use 1-48 letters, digits, _ or -");

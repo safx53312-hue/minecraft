@@ -284,6 +284,32 @@ public final class GameTests implements FabricGameTest {
         });
     }
 
+    // ---- PNG skins ----
+    @GameTest(template = EMPTY_STRUCTURE, batch = "d2_skin", timeoutTicks = 100)
+    public void pngSkinsAreSavedValidatedAndRemembered(GameTestHelper h) throws java.io.IOException {
+        fresh(h);
+        run(h, "stage spawn Skinny");
+        var img = new java.awt.image.BufferedImage(64, 64, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        var out = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(img, "png", out);
+        Skins.save("tester", out.toByteArray());
+        var wrong = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(64, 32, java.awt.image.BufferedImage.TYPE_INT_ARGB), "png", wrong);
+        boolean refused = false;
+        try { Skins.save("bad", wrong.toByteArray()); } catch (IllegalArgumentException e) { refused = e.getMessage().contains("64x64"); }
+        h.assertTrue(refused && !Skins.exists("bad"), "wrong size refused");
+        h.assertTrue(exec(h, console(h, 2.5, 2.5), "stage set Skinny skin file:nothere", false).contains("No skin PNG"), "missing file explained");
+        run(h, "stage set Skinny skin file:tester");
+        h.assertTrue("file:tester".equals(stage().project.bot("Skinny").skin), "skin set");
+        h.assertTrue(run(h, "stage skins").contains("tester"), "listed");
+        stage().despawn(stage().project.bot("Skinny").id);
+        stage().spawn(stage().project.bot("Skinny"), stage().project.bot("Skinny").home);
+        h.assertTrue("file:tester".equals(stage().project.bot("Skinny").skin), "kept across respawn");
+        run(h, "stage set Skinny skin none");
+        h.assertTrue(stage().project.bot("Skinny").skin == null, "back to normal");
+        h.succeed();
+    }
+
     // ---- the example scenes in the docs must run ----
     private static void example(GameTestHelper h, String name) {
         try (var in = GameTests.class.getResourceAsStream("/data/stagecraft/examples/" + name + ".txt")) {

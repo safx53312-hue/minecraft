@@ -46,7 +46,7 @@ final class CharacterScreen extends StageScreen {
         x = 20 + col * 2;
         y = 22;
         text(x, y, col, "name", str(p, "name"), "name");
-        text(x, y += step, col, "skin", str(p, "skin"), "skin (player name)");
+        text(x, y += step, col, "skin", str(p, "skin"), "skin: player name or file:png");
         text(x, y += step, col, "faction", str(p, "faction"), "faction");
         text(x, y += step, col, "squad", str(p, "squad"), "squad");
         text(x, y += step, col, "target", str(p, "target"), "target: player:Name");
@@ -73,10 +73,19 @@ final class CharacterScreen extends StageScreen {
             StageClient.act("stage kit apply " + name + "_kit " + name);
         });
         by += step;
+        button(18 + w * 4, by, w, "Skin PNG", () -> minecraft.setScreen(new SkinScreen(name)));
         var other = box(10, by + 1, w * 2, "", "new name / template");
         button(14 + w * 2, by, w, "Duplicate", () -> { if (!other.getValue().isEmpty()) StageClient.act("stage duplicate " + name + " " + other.getValue()); });
         button(16 + w * 3, by, w, "Template", () -> StageClient.act("stage template save " + (other.getValue().isEmpty() ? name : other.getValue()) + " " + name));
         button(20 + w * 5, by, w, "Remove", () -> { StageClient.act("stage remove " + name); minecraft.setScreen(new DirectorScreen()); });
+    }
+
+    @Override
+    public void onFilesDrop(java.util.List<java.nio.file.Path> files) {
+        files.stream().filter(f -> f.toString().toLowerCase().endsWith(".png")).findFirst().ifPresent(f -> {
+            String saved = SkinClient.upload(f);
+            if (saved != null) set("skin", "file:" + saved);
+        });
     }
 
     /** Choosing a saved recording is how it gets "loaded" onto this character. */
