@@ -27,7 +27,7 @@ final class DirectorScreen extends StageScreen {
             button(10 + i * 62, 44, 60, t.equals(tab) ? "[" + t + "]" : t, () -> { tab = t; page = 0; rebuildWidgets(); });
         }
         button(width - 90, 44, 80, "Timeline", () -> minecraft.setScreen(new TimelineScreen()));
-        button(width - 172, 44, 80, "Stop REC", () -> StageClient.act("stage record stop"));
+        button(width - 168, 44, 76, "Stop REC", () -> StageClient.act("stage record stop"));
 
         switch (tab) {
             case "Cast" -> list(array("bots").asList().stream().map(e -> e.getAsJsonObject()).toList(), (o, y) -> {

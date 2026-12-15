@@ -38,6 +38,8 @@ final class GroupScreen extends StageScreen {
             button(436, 42 + i * 20, 90, order.toLowerCase().replace('_', ' ') + " @", () -> {
                 String who = (flag(g, "squad") ? "squad:" : "faction:") + name;
                 String sec = at.getValue().trim();
+                // one order per group per time: replace what was there
+                if (!sec.isEmpty()) StageClient.command("stage cue delete " + name + "_" + sec.replace('.', '_'));
                 if (!sec.isEmpty()) StageClient.act("stage cue " + name + "_" + sec.replace('.', '_') + " TIME " + sec + " : stage order " + who + " " + order);
             });
         }
