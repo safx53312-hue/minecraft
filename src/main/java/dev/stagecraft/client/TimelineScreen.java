@@ -5,7 +5,10 @@ import net.minecraft.client.gui.GuiGraphics;
 
 /** One row per track, plus cues, camera cuts and markers. Click the ruler to scrub; drag a clip to move it. */
 final class TimelineScreen extends StageScreen {
-    private static final int LEFT = 90, TOP = 88, ROW = 16;
+    private static final int LEFT = 90, ROW = 16;
+    /** Ruler bottom; depends on how many rows the tool buttons need. */
+    int top = 88;
+    private int toolX, toolY;
     private static double pixelsPerSecond = 20, scroll;
     private static int cursor;
     private static String selected = "";
@@ -36,7 +39,9 @@ final class TimelineScreen extends StageScreen {
 
     @Override
     protected void init() {
-        int bx = 10, y = 22;
+        buttonHeight = 16;
+        toolX = 10; toolY = 22;
+        int bx = 0, y = 0;
         bx = tool(bx, y, 40, "Play", () -> StageClient.act("stage resume"));
         bx = tool(bx, y, 44, "Pause", () -> StageClient.act("stage pause"));
         bx = tool(bx, y, 46, "Restart", () -> StageClient.act("stage restart"));
@@ -48,7 +53,6 @@ final class TimelineScreen extends StageScreen {
         bx = tool(bx, y, 40, "Undo", () -> StageClient.act("stage undo"));
         bx = tool(bx, y, 40, "Redo", () -> StageClient.act("stage redo"));
         tool(bx, y, 56, "Marker", () -> StageClient.act("stage marker m" + cursor));
-        bx = 10; y = 42;
         bx = tool(bx, y, 56, "Trim in", () -> { var t = track(); if (t != null) edit("trim " + selected + " " + local(t) + " -1"); });
         bx = tool(bx, y, 56, "Trim out", () -> { var t = track(); if (t != null) edit("trim " + selected + " " + t.get("trimStart").getAsInt() + " " + local(t)); });
         bx = tool(bx, y, 50, "Untrim", () -> edit("trim " + selected + " 0 -1"));
@@ -62,7 +66,6 @@ final class TimelineScreen extends StageScreen {
             if (t != null) edit("keyhere " + selected + " " + local(t));
         });
         tool(bx, y, 62, "Save clip", () -> { if (track() != null) StageClient.act("stage clip save " + selected + "_clip" + cursor + " " + selected); });
-        bx = 10; y = 62;
         bx = tool(bx, y, 62, "Key move", () -> { var t = track(); if (t != null && key >= 0) { edit("movekey " + selected + " " + key + " " + local(t)); key = local(t); } });
         bx = tool(bx, y, 62, "Key copy", () -> { var t = track(); if (t != null && key >= 0) edit("copykey " + selected + " " + key + " " + local(t)); });
         bx = tool(bx, y, 56, "Key del", () -> { if (key >= 0) edit("delkey " + selected + " " + key); key = -1; });
@@ -84,28 +87,32 @@ final class TimelineScreen extends StageScreen {
         });
         button(width - 60, 4, 50, "Back", () -> minecraft.setScreen(new DirectorScreen()));
     }
-    private int tool(int x, int y, int w, String label, Runnable run) {
-        button(x, y, w, label, run);
-        return x + w + 2;
+    /** Buttons flow left to right and wrap, so none ends up off a small window. */
+    private int tool(int unusedX, int unusedY, int w, String label, Runnable run) {
+        if (toolX + w > width - 10) { toolX = 10; toolY += 18; }
+        button(toolX, toolY, w, label, run);
+        toolX += w + 2;
+        top = toolY + buttonHeight + 12;
+        return toolX;
     }
 
     @Override
     void overlay(GuiGraphics g, int mouseX, int mouseY) {
         g.drawString(font, String.format("%.2fs  %s%s", cursor / 20.0, selected, key >= 0 ? "  key@" + key : ""), 80, 8, 0xFFFFDD66);
         int bottom = height - 30;
-        g.fill(LEFT, TOP - 10, width - 6, TOP, 0xFF303040);
+        g.fill(LEFT, top - 10, width - 6, top, 0xFF303040);
         double step = pixelsPerSecond >= 40 ? 1 : pixelsPerSecond >= 10 ? 5 : 20;
         for (double s = Math.ceil(scroll / step) * step; x(s * 20) < width - 6; s += step) {
-            g.fill(x(s * 20), TOP - 10, x(s * 20) + 1, bottom, 0x40FFFFFF);
-            g.drawString(font, (int) s + "s", x(s * 20) + 2, TOP - 9, 0xFFAAAAAA);
+            g.fill(x(s * 20), top - 10, x(s * 20) + 1, bottom, 0x40FFFFFF);
+            g.drawString(font, (int) s + "s", x(s * 20) + 2, top - 9, 0xFFAAAAAA);
         }
         var tracks = array("tracks");
         var groups = array("groups");
         int groupRows = Math.min(3, groups.size());
-        int rows = Math.max(1, (bottom - TOP - ROW * (2 + groupRows)) / ROW);
+        int rows = Math.max(1, (bottom - top - ROW * (2 + groupRows)) / ROW);
         for (int i = 0; i < rows && firstRow + i < tracks.size(); i++) {
             JsonObject t = tracks.get(firstRow + i).getAsJsonObject();
-            int y = TOP + 2 + i * ROW, off = t.get("offset").getAsInt();
+            int y = top + 2 + i * ROW, off = t.get("offset").getAsInt();
             boolean on = str(t, "name").equals(selected);
             g.drawString(font, font.plainSubstrByWidth(str(t, "actor"), LEFT - 14), 8, y + 3, on ? 0xFFFFDD66 : 0xFFFFFFFF);
             clipped(g, x(off), y, x(off + t.get("duration").getAsInt()), y + ROW - 3, flag(t, "paused") ? 0xFF555555 : on ? 0xFF4F8FD0 : 0xFF335A80);
@@ -144,9 +151,9 @@ final class TimelineScreen extends StageScreen {
         JsonObject markers = StageClient.state.getAsJsonObject("markers");
         if (markers != null) for (var e : markers.entrySet()) {
             int mx = x(e.getValue().getAsInt());
-            if (mx > LEFT && mx < width - 6) g.drawString(font, "▼", mx - 3, TOP - 10, 0xFFFF66FF);
+            if (mx > LEFT && mx < width - 6) g.drawString(font, "▼", mx - 3, top - 10, 0xFFFF66FF);
         }
-        if (x(cursor) >= LEFT && x(cursor) < width - 6) g.fill(x(cursor), TOP - 10, x(cursor) + 1, bottom, 0xFFFF3333);
+        if (x(cursor) >= LEFT && x(cursor) < width - 6) g.fill(x(cursor), top - 10, x(cursor) + 1, bottom, 0xFFFF3333);
         g.drawString(font, "Click ruler: scrub. Drag clip: move. Wheel: scroll. Ctrl: zoom. Shift: rows.", 8, height - 20, 0xFF888888);
         if (hover != null) g.drawString(font, font.plainSubstrByWidth(hover, width - 16), 8, height - 10, 0xFFCCFFCC);
     }
@@ -158,16 +165,16 @@ final class TimelineScreen extends StageScreen {
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
         if (super.mouseClicked(mx, my, button)) return true;
-        if (mx >= LEFT && my >= TOP - 10 && my < TOP) { scrubbing = true; cursor = tickAt(mx); return true; }
+        if (mx >= LEFT && my >= top - 10 && my < top) { scrubbing = true; cursor = tickAt(mx); return true; }
         var tracks = array("tracks");
-        int row = (int) Math.floor((my - TOP - 2) / ROW) + firstRow;
-        if (my >= TOP && my < height - 30 - ROW * (2 + Math.min(3, array("groups").size())) && row >= 0 && row < tracks.size()) {
+        int row = (int) Math.floor((my - top - 2) / ROW) + firstRow;
+        if (my >= top && my < height - 30 - ROW * (2 + Math.min(3, array("groups").size())) && row >= 0 && row < tracks.size()) {
             JsonObject t = tracks.get(row).getAsJsonObject();
             selected = str(t, "name");
             key = -1;
             var keys = t.getAsJsonArray("keys");
             for (int i = 0; i < keys.size(); i++)
-                if (Math.abs(mx - x(keys.get(i).getAsInt())) <= 3 && my < TOP + 2 + (row - firstRow) * ROW + 7)
+                if (Math.abs(mx - x(keys.get(i).getAsInt())) <= 3 && my < top + 2 + (row - firstRow) * ROW + 7)
                     key = t.getAsJsonArray("localKeys").get(i).getAsInt();
             if (key >= 0) return true;
             if (mx >= LEFT) { dragging = selected; dragFrom = tickAt(mx); dragOffset = t.get("offset").getAsInt(); }

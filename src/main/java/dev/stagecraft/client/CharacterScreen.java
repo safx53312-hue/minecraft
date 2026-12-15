@@ -39,7 +39,8 @@ final class CharacterScreen extends StageScreen {
         onOff(x, y += step, col, "Playback", p, "playback");
         onOff(x, y += step, col, "Autonomous", p, "autonomous");
         onOff(x, y += step, col, "Frozen", p, "frozen");
-        cycleField(x, y += step, col, "Target lost", p, "targetLost", "targetlost", "NEAREST_ENEMY", "HOLD");
+        button(x, y += step, col, str(p, "targetLost").equals("HOLD") ? "Lost target: hold" : "Lost target: nearest",
+            () -> set("targetlost", str(p, "targetLost").equals("HOLD") ? "NEAREST_ENEMY" : "HOLD"));
         cycleField(x, y += step, col, "Out of bounds", p, "outOfBounds", "outofbounds", "IGNORE", "RETURN_HOME", "FREEZE");
 
         x = 20 + col * 2;

@@ -57,7 +57,10 @@ final class Commands_ {
         CommandSourceStack src = c.getSource();
         try {
             String reply = execute(src, s, line.trim().split("\\s+"), line.trim());
-            if (reply != null) src.sendSuccess(() -> Component.literal(reply), false);
+            // short confirmations go above the hotbar so they do not fill the chat during filming
+            if (reply != null && src.getEntity() instanceof ServerPlayer p && (reply.equals("OK") || reply.startsWith("Updated ")))
+                p.displayClientMessage(Component.literal(reply), true);
+            else if (reply != null) src.sendSuccess(() -> Component.literal(reply), false);
             return 1;
         } catch (ArrayIndexOutOfBoundsException e) {
             src.sendFailure(Component.literal("Missing argument. See /stage help"));

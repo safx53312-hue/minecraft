@@ -92,6 +92,9 @@ final class Smoke {
     private static void checkLayout(Screen s) {
         List<AbstractWidget> all = new ArrayList<>();
         s.children().forEach(c -> { if (c instanceof AbstractWidget w) all.add(w); });
+        for (AbstractWidget w : all)
+            if (w.getX() < 0 || w.getY() < 0 || w.getX() + w.getWidth() > s.width || w.getY() + w.getHeight() > s.height)
+                LOG.warn("LAYOUT off screen on {}: '{}'", s.getClass().getSimpleName(), w.getMessage().getString());
         for (int i = 0; i < all.size(); i++) for (int j = i + 1; j < all.size(); j++) {
             AbstractWidget a = all.get(i), b = all.get(j);
             if (a.getX() < b.getX() + b.getWidth() && b.getX() < a.getX() + a.getWidth()
@@ -167,9 +170,9 @@ final class Smoke {
         send(5, "stage sync timeline");
         expect(TimelineScreen.class);
         then(5, () -> {
-            var s = mc.screen;
-            s.mouseClicked(150, 92, 0); s.mouseReleased(150, 92, 0); // select the first clip
-            s.mouseClicked(160, 82, 0); s.mouseReleased(160, 82, 0); // scrub on the ruler
+            var s = (TimelineScreen) mc.screen;
+            s.mouseClicked(100, s.top + 6, 0); s.mouseReleased(100, s.top + 6, 0); // select the first clip
+            s.mouseClicked(160, s.top - 5, 0); s.mouseReleased(160, s.top - 5, 0); // scrub on the ruler
         });
         pressAll(l -> !l.equals("Back") && !l.equals("Delete"));
 
