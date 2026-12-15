@@ -193,14 +193,16 @@ final class Smoke {
             String name = SkinClient.upload(SkinClient.folder().resolve("My Test Skin.png"));
             if (!"My_Test_Skin".equals(name)) throw new IllegalStateException("skin name was " + name);
         });
-        send(20, "stage set Smoke2 skin file:My_Test_Skin");
+        send(10, "stage spawn Skinned");
+        send(40, "stage set Skinned skin file:My_Test_Skin");
         then(40, () -> {
-            var info = mc.getConnection().getOnlinePlayers().stream().filter(p -> p.getProfile().getName().equals("Smoke2")).findFirst().orElseThrow();
+            var info = mc.getConnection().getOnlinePlayers().stream().filter(p -> p.getProfile().getName().equals("Skinned")).findFirst()
+                .orElseThrow(() -> new IllegalStateException("Skinned missing from the tab list: " + mc.getConnection().getOnlinePlayers().stream().map(q -> q.getProfile().getName()).toList()));
             if (!SkinClient.wears(info.getProfile().getId())) throw new IllegalStateException("the PNG skin was not applied on the client");
             if (!info.getSkin().texture().getPath().startsWith("skins/my_test_skin")) throw new IllegalStateException("PlayerInfo did not use it: " + info.getSkin().texture());
             LOG.info("PNG skin applied: {}", info.getSkin().texture());
         });
-        then(5, () -> mc.setScreen(new SkinScreen("Smoke2")));
+        then(5, () -> mc.setScreen(new SkinScreen("Skinned")));
         expect(SkinScreen.class);
 
         // the world itself, with characters drawn and in the tab list
