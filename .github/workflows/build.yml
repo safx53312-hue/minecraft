@@ -21,6 +21,7 @@ jobs:
           set -o pipefail
           xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew runSmoke --stacktrace 2>&1 | tee smoke.log
           grep -q 'SMOKE PASS' smoke.log
+          ! grep 'LAYOUT off screen' smoke.log
           for f in build/smoke/screenshots/*.png; do echo "SHOT $(basename $f) $(base64 -w0 $f)"; done > shots.txt
       - name: Screenshots in log
         run: fold -w 4000 shots.txt

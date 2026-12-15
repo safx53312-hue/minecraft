@@ -31,11 +31,11 @@ final class GroupScreen extends StageScreen {
         cycle(y += 20, "Broken morale", str(g, "onBroken"), "onbroken", "flee", "desperate", "protect");
         cycle(y += 20, "Members on death", "set...", "death", "REMAIN_DEAD", "RESPAWN", "RETURN_HOME", "RESET_WITH_SCENE", "REMOVE");
 
-        var at = box(436, 23, 40, "10", "sec");
+        var at = box(354, 23, 66, "10", "sec");
         String[] orders = {"ADVANCE", "HOLD", "RETREAT", "REGROUP", "DEFEND", "ATTACK_ENEMIES"};
         for (int i = 0; i < orders.length; i++) {
             String order = orders[i];
-            button(436, 42 + i * 20, 90, order.toLowerCase().replace('_', ' ') + " @", () -> {
+            button(354, 42 + i * 20, 66, (order.equals("ATTACK_ENEMIES") ? "attack" : order.toLowerCase()) + " @", () -> {
                 String who = (flag(g, "squad") ? "squad:" : "faction:") + name;
                 String sec = at.getValue().trim();
                 // one order per group per time: replace what was there
@@ -46,12 +46,12 @@ final class GroupScreen extends StageScreen {
         String[] shapes = {"FILE", "ROWS", "LINE", "WEDGE", "CIRCLE", "RING"};
         for (int i = 0; i < shapes.length; i++) {
             String s = shapes[i];
-            button(250, 22 + i * 20, 80, s, () -> set("formation " + s));
+            button(240, 22 + i * 20, 52, s, () -> set("formation " + s));
         }
         String[] objectives = {"defend", "capture", "escort", "escape", "rescue"};
         for (int i = 0; i < objectives.length; i++) {
             String o = objectives[i];
-            button(336, 22 + i * 20, 90, o + " here", () -> set("objective " + o));
+            button(296, 22 + i * 20, 54, o, () -> set("objective " + o));
         }
     }
     private void text(int y, String key, String value, String hint) {
@@ -60,5 +60,12 @@ final class GroupScreen extends StageScreen {
     }
     private void cycle(int y, String label, String value, String key, String... values) {
         button(10, y, 224, label + ": " + (value.isEmpty() ? "-" : value), () -> set(key + " " + next(value, values)));
+    }
+
+    @Override
+    void overlay(net.minecraft.client.gui.GuiGraphics g, int mouseX, int mouseY) {
+        g.drawString(font, "Shape", 240, 10, 0xFFAAAAAA);
+        g.drawString(font, "Goal here", 296, 10, 0xFFAAAAAA);
+        g.drawString(font, "Order at sec", 354, 10, 0xFFAAAAAA);
     }
 }
