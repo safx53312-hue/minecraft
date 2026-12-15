@@ -120,6 +120,7 @@ public final class GameTests implements FabricGameTest {
     @GameTest(template = EMPTY_STRUCTURE, batch = "b_battle", timeoutTicks = 700)
     public void factionsFightAfterStart(GameTestHelper h) {
         fresh(h);
+        h.getLevel().getServer().setPvpAllowed(true);
         exec(h, console(h, 2.5, 2.5), "stage spawn Red 3", true);
         exec(h, console(h, 2.5, 10.5), "stage spawn Blue 3", true);
         run(h, "stage set Red* faction red");
@@ -143,6 +144,9 @@ public final class GameTests implements FabricGameTest {
             h.assertBlockPresent(Blocks.GOLD_BLOCK, new BlockPos(14, 2, 14));
             boolean hurt = stage().bots().stream().anyMatch(b -> b.getHealth() < b.getMaxHealth() || b.isDeadOrDying())
                 || stage().bots().size() < 6;
+            if (!hurt) for (BotPlayer b : stage().bots())
+                Stage.LOG.info("PERF debug {} at {} hp {} state {}", b.getGameProfile().getName(), b.position().subtract(h.absoluteVec(Vec3.ZERO)),
+                    b.getHealth(), stage().doing(stage().project.bots.get(b.profileId)));
             h.assertTrue(hurt, "somebody got hurt");
             run(h, "stage call hold faction:red");
             run(h, "stage order faction:blue RETREAT");

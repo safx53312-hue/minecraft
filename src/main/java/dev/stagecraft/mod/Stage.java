@@ -473,6 +473,7 @@ public final class Stage implements ModInitializer {
         }
         playing = true;
         broadcast("Action!");
+        if (!server.isPvpAllowed()) broadcast("PvP is off on this server (pvp=false), so characters cannot hurt each other.");
     }
     void stopScene() {
         playing = false; countdown = -1; production.restoreSpeed();
