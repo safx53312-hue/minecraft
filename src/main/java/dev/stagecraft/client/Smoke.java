@@ -32,7 +32,7 @@ import java.util.function.Predicate;
 final class Smoke {
     private Smoke() {}
     private static final Logger LOG = LoggerFactory.getLogger("smoke");
-    private record Step(int wait, Runnable action) {}
+    private record Step(int delay, Runnable action) {}
     private static final ArrayDeque<Step> steps = new ArrayDeque<>();
     private static final List<String> failures = new ArrayList<>();
     private static int ticks, waited, total;
@@ -70,7 +70,7 @@ final class Smoke {
         if (mc.player == null || mc.level == null) return;
         if (!scripted) { scripted = true; script(mc); }
         Step next = steps.peek();
-        if (next == null || ++waited < next.wait) return;
+        if (next == null || ++waited < next.delay) return;
         waited = 0;
         steps.poll();
         next.action.run();
