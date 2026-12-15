@@ -9,7 +9,7 @@
   "entrypoints": {
     "main": ["dev.stagecraft.mod.Stage"],
     "client": ["dev.stagecraft.client.StageClient"],
-    "fabric-gametest": ["dev.stagecraft.test.GameTests"]
+    "fabric-gametest": ["dev.stagecraft.mod.GameTests"]
   },
   "mixins": ["stagecraft.mixins.json"],
   "depends": { "minecraft": "1.21.1", "fabricloader": ">=0.16.14", "fabric-api": "*", "java": ">=21" }

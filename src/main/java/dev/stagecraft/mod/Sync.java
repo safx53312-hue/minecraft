@@ -13,7 +13,7 @@ import java.util.*;
 final class Sync {
     private Sync() {}
 
-    private static boolean reachable(ServerPlayer p) {
+    static boolean reachable(ServerPlayer p) {
         return !(p instanceof BotPlayer) && ServerPlayNetworking.canSend(p, StatePayload.TYPE);
     }
 
@@ -33,6 +33,12 @@ final class Sync {
 
     static void full(Stage s, ServerPlayer viewer, String open) {
         if (!reachable(viewer)) throw new IllegalStateException("The screens need the Stagecraft mod on your client");
+        String json = json(s, open);
+        if (json.length() > 250000) throw new IllegalStateException("Too much data for the screens; use commands for this scene");
+        ServerPlayNetworking.send(viewer, new StatePayload(json));
+    }
+
+    static String json(Stage s, String open) {
         Project pr = s.project;
         JsonObject o = new JsonObject();
         o.addProperty("kind", "full");
@@ -68,6 +74,9 @@ final class Sync {
             JsonArray keys = new JsonArray();
             t.keys.forEach(k -> keys.add(t.offset + (int) Math.round((k.tick - t.trimStart) / t.speed)));
             j.add("keys", keys);
+            JsonArray localKeys = new JsonArray();
+            t.keys.forEach(k -> localKeys.add(k.tick));
+            j.add("localKeys", localKeys);
             JsonArray actions = new JsonArray();
             t.events.stream().filter(e -> e.type.equals("attack") || e.type.startsWith("use") || e.type.equals("drop")).limit(200)
                 .forEach(e -> actions.add(t.offset + (int) Math.round((e.tick - t.trimStart) / t.speed)));
@@ -85,13 +94,12 @@ final class Sync {
             cues.add(j);
         });
         o.add("cues", cues);
+        o.add("scripts", Store.GSON.toJsonTree(pr.scripts));
         o.add("cameras", Store.GSON.toJsonTree(new ArrayList<>(pr.cameras.keySet())));
         o.add("cuts", Store.GSON.toJsonTree(pr.cuts));
         o.add("markers", Store.GSON.toJsonTree(pr.markers));
         o.add("settings", Store.GSON.toJsonTree(pr.settings));
         o.addProperty("length", length);
-        String json = o.toString();
-        if (json.length() > 250000) throw new IllegalStateException("Too much data for the screens; use commands for this scene");
-        ServerPlayNetworking.send(viewer, new StatePayload(json));
+        return o.toString();
     }
 }

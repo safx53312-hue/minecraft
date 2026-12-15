@@ -22,7 +22,13 @@ public final class Timeline {
     }
     /** A position correction at a given local tick, blended into the recording. */
     public static final class Key {
-        public int tick; public double dx, dy, dz; public Easing easing = Easing.SMOOTH;
+        public int tick; public double dx, dy, dz; public float dyaw, dpitch; public Easing easing = Easing.SMOOTH;
+        /** When set, the body pose from this tick until the next pose key: stand, crouch, swim, sleep, spin. */
+        public String pose;
+        public Key copy() {
+            Key k = new Key(); k.tick = tick; k.dx = dx; k.dy = dy; k.dz = dz; k.dyaw = dyaw; k.dpitch = dpitch;
+            k.easing = easing; k.pose = pose; return k;
+        }
     }
 
     public static final class Track {
@@ -45,10 +51,47 @@ public final class Timeline {
             trimStart = Math.max(0, Math.min(from, frames.size() - 1));
             trimEnd = to < 0 ? -1 : Math.max(trimStart, Math.min(to, frames.size() - 1));
         }
-        public void key(int tick, double x, double y, double z, Easing easing) {
-            keys.removeIf(k -> k.tick == tick);
-            Key k = new Key(); k.tick = tick; k.dx = x; k.dy = y; k.dz = z; k.easing = easing;
+        /** The key at a tick, creating one that leaves the current path unchanged. */
+        private Key keyAt(int tick) {
+            for (Key k : keys) if (k.tick == tick) return k;
+            double[] c = correction(tick);
+            Key k = new Key(); k.tick = tick; k.dx = c[0]; k.dy = c[1]; k.dz = c[2];
+            k.dyaw = (float) c[3]; k.dpitch = (float) c[4];
             keys.add(k); keys.sort(Comparator.comparingInt(a -> a.tick));
+            return k;
+        }
+        public void key(int tick, double x, double y, double z, Easing easing) {
+            Key k = keyAt(tick); k.dx = x; k.dy = y; k.dz = z; k.easing = easing;
+        }
+        public void turnKey(int tick, float yaw, float pitch) {
+            Key k = keyAt(tick); k.dyaw = yaw; k.dpitch = pitch;
+        }
+        public void poseKey(int tick, String pose) { keyAt(tick).pose = pose; }
+        public boolean deleteKey(int tick) { return keys.removeIf(k -> k.tick == tick); }
+        /** Retime (move) or duplicate a key. */
+        public boolean copyKey(int from, int to, boolean move) {
+            for (Key k : keys) if (k.tick == from) {
+                Key n = k.copy(); n.tick = to;
+                keys.removeIf(o -> o.tick == to || (move && o.tick == from));
+                keys.add(n); keys.sort(Comparator.comparingInt(a -> a.tick));
+                return true;
+            }
+            return false;
+        }
+        private String poseAt(double t) {
+            String pose = null;
+            for (Key k : keys) if (k.tick <= t && k.pose != null) pose = k.pose;
+            return pose;
+        }
+        private void apply(Frame f, double t) {
+            double[] c = correction(t);
+            f.x += c[0]; f.y += c[1]; f.z += c[2];
+            f.yaw += (float) c[3]; f.head += (float) c[3]; f.pitch += (float) c[4];
+            String pose = poseAt(t);
+            if (pose == null) return;
+            f.sneak = pose.equals("crouch");
+            // the numbers are Minecraft's Pose order: standing 0, sleeping 2, swimming 3, spin 4, crouching 5
+            f.pose = switch (pose) { case "sleep" -> 2; case "swim" -> 3; case "spin" -> 4; case "crouch" -> 5; default -> 0; };
         }
 
         /** A copy of recorded ticks from..to (inclusive), with their events and corrections baked in. */
@@ -58,8 +101,8 @@ public final class Timeline {
             from = Math.max(0, from); to = Math.min(to < 0 ? frames.size() - 1 : to, frames.size() - 1);
             for (int i = from; i <= to; i++) {
                 Frame f = frames.get(i).copy();
-                double[] c = correction(i);
-                f.x += dx + c[0]; f.y += dy + c[1]; f.z += dz + c[2];
+                f.x += dx; f.y += dy; f.z += dz;
+                apply(f, i);
                 out.frames.add(f);
             }
             for (Event e : events) if (e.tick >= from && e.tick <= to) out.events.add(moved(e, e.tick - from));
@@ -103,22 +146,23 @@ public final class Timeline {
             f.x = Easing.lerp(p.x, q.x, a) + dx; f.y = Easing.lerp(p.y, q.y, a) + dy; f.z = Easing.lerp(p.z, q.z, a) + dz;
             f.yaw = Easing.lerpAngle(p.yaw, q.yaw, a); f.head = Easing.lerpAngle(p.head, q.head, a);
             f.pitch = (float) Easing.lerp(p.pitch, q.pitch, a);
-            double[] c = correction(t); f.x += c[0]; f.y += c[1]; f.z += c[2];
+            apply(f, t);
             return f;
         }
+        /** dx, dy, dz, dyaw, dpitch at a local tick. */
         private double[] correction(double t) {
-            if (keys.isEmpty()) return new double[]{0, 0, 0};
             Key prev = null;
             for (Key k : keys) {
                 if (k.tick >= t) {
                     double from = prev == null ? 0 : prev.tick;
                     double u = k.tick == from ? 1 : k.easing.apply((t - from) / (k.tick - from));
-                    double px = prev == null ? 0 : prev.dx, py = prev == null ? 0 : prev.dy, pz = prev == null ? 0 : prev.dz;
-                    return new double[]{Easing.lerp(px, k.dx, u), Easing.lerp(py, k.dy, u), Easing.lerp(pz, k.dz, u)};
+                    Key p = prev == null ? new Key() : prev;
+                    return new double[]{Easing.lerp(p.dx, k.dx, u), Easing.lerp(p.dy, k.dy, u), Easing.lerp(p.dz, k.dz, u),
+                        Easing.lerp(p.dyaw, k.dyaw, u), Easing.lerp(p.dpitch, k.dpitch, u)};
                 }
                 prev = k;
             }
-            return new double[]{prev.dx, prev.dy, prev.dz};
+            return prev == null ? new double[5] : new double[]{prev.dx, prev.dy, prev.dz, prev.dyaw, prev.dpitch};
         }
         /** Events in scene-time window (from, to], in recorded order. Pass from = -1 for the first tick. */
         public List<Event> between(double from, double to) {

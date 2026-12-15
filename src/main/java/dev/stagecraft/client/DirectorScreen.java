@@ -49,6 +49,9 @@ final class DirectorScreen extends StageScreen {
             });
             case "Cameras" -> {
                 button(width - 120, 66, 110, "Stop camera", () -> StageClient.command("stage camera stop"));
+                button(width - 120, 86, 110, "Free camera", () -> { StageClient.command("stage camera free"); onClose(); });
+                button(width - 120, 106, 110, "Show markers", () -> StageClient.command("stage markers on"));
+                button(width - 120, 126, 110, "Hide markers", () -> StageClient.command("stage markers off"));
                 List<JsonObject> shots = new ArrayList<>();
                 array("cameras").forEach(e -> { JsonObject o = new JsonObject(); o.add("name", e); shots.add(o); });
                 list(shots, (o, y) -> {
@@ -85,6 +88,8 @@ final class DirectorScreen extends StageScreen {
         cycle(148, "When stopped", str(s, "onStop"), "onstop", "PAUSE", "KEEP", "DESPAWN_TEMPORARY", "RESET");
         cycle(168, "When you leave", str(s, "onLeave"), "onleave", "PAUSE", "KEEP", "DESPAWN_TEMPORARY", "RESET");
         cycle(188, "A death", str(s, "onDeath"), "ondeath", "CONTINUE", "PAUSE", "STOP");
+        button(240, 68, 150, "Scene default death: " + str(s, "defaultDeath"), () -> StageClient.act("stage config death "
+            + next(str(s, "defaultDeath"), "REMAIN_DEAD", "RESPAWN", "RETURN_HOME", "RESET_WITH_SCENE", "REMOVE")));
         cycle(208, "While recording, others", str(s, "duringRecording"), "duringrecording", "normal", "tracks", "still");
     }
     private void toggle(int y, String label, boolean value, String key) {

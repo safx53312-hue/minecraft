@@ -15,12 +15,14 @@ abstract class StageScreen extends Screen {
     @Override public boolean isPauseScreen() { return false; }
 
     void refresh() { rebuildWidgets(); }
+    /** Lowered by crowded screens on small windows. */
+    int buttonHeight = 18;
 
     Button button(int x, int y, int w, String label, Runnable run) {
-        return addRenderableWidget(Button.builder(Component.literal(label), b -> run.run()).bounds(x, y, w, 18).build());
+        return addRenderableWidget(Button.builder(Component.literal(label), b -> run.run()).bounds(x, y, w, buttonHeight).build());
     }
     EditBox box(int x, int y, int w, String value, String hint) {
-        EditBox e = new EditBox(font, x, y, w, 16, Component.literal(hint));
+        EditBox e = new EditBox(font, x, y, w, buttonHeight - 2, Component.literal(hint));
         e.setMaxLength(200);
         e.setValue(value);
         e.setHint(Component.literal(hint));

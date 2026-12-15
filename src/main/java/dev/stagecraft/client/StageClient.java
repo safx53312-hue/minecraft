@@ -48,9 +48,13 @@ public final class StageClient implements ClientModInitializer {
         KeyMapping stop = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.stagecraft.stop",
             InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, "category.stagecraft"));
 
+        KeyMapping emotes = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.stagecraft.emotes",
+            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_G, "category.stagecraft"));
+
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (director.consumeClick()) command("stage sync director");
             while (timeline.consumeClick()) command("stage sync timeline");
+            while (emotes.consumeClick()) if (client.screen == null) client.setScreen(new EmoteScreen());
             while (stop.consumeClick()) if (recording()) command("stage record stop");
         });
 
@@ -93,6 +97,7 @@ public final class StageClient implements ClientModInitializer {
         String open = o.get("open").getAsString();
         if (open.equals("director")) mc.setScreen(new DirectorScreen());
         else if (open.equals("timeline")) mc.setScreen(new TimelineScreen());
+        else if (open.startsWith("character:")) mc.setScreen(new CharacterScreen(open.substring(10)));
         else if (mc.screen instanceof StageScreen s) s.refresh();
     }
 }

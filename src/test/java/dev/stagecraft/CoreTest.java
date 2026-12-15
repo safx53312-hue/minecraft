@@ -14,7 +14,7 @@ public final class CoreTest {
     }
 
     public static void main(String[] args) {
-        timeline(); clips(); scripts(); behavior(); formations(); paths(); cues(); cameraAndMorale(); saving();
+        timeline(); keyframes(); startState(); clips(); scripts(); behavior(); formations(); paths(); cues(); cameraAndMorale(); saving();
         System.out.println("PASS: " + checks + " checks");
         performance();
     }
@@ -23,6 +23,37 @@ public final class CoreTest {
         Timeline.Track t = new Timeline.Track();
         for (int i = 0; i < n; i++) { Timeline.Frame f = new Timeline.Frame(); f.x = i; t.frames.add(f); }
         return t;
+    }
+    static void keyframes() {
+        Timeline.Track t = track(101);
+        t.turnKey(100, 90, 10);
+        check(Math.abs(t.sample(50).yaw - 45) < 0.01 && Math.abs(t.sample(50).x - 50) < 1e-9, "rotation key turns without moving");
+        t.key(100, 0, 0, 4, Easing.LINEAR);
+        check(Math.abs(t.sample(100).yaw - 90) < 0.01 && Math.abs(t.sample(100).z - 4) < 1e-9, "moving a key keeps its turn");
+        t.poseKey(30, "crouch");
+        check(!t.sample(29).sneak && t.sample(30).sneak && t.sample(80).pose == 5, "pose key holds from its tick");
+        t.poseKey(60, "stand");
+        check(!t.sample(70).sneak, "later pose key ends it");
+        check(t.copyKey(30, 40, true) && !t.sample(35).sneak && t.sample(45).sneak, "pose key retimed");
+        check(t.copyKey(40, 80, false) && t.sample(85).sneak, "key duplicated");
+        check(t.deleteKey(80) && !t.deleteKey(80), "key deleted once");
+    }
+    static void startState() {
+        Project pr = new Project();
+        Profile p = new Profile(); p.name = "A"; pr.bots.put(p.id, p);
+        pr.group("Red", false);
+        StartState.capture(pr);
+        p.mood = Mood.ANGRY; p.tags.add("hold-position"); p.order = new Order(OrderType.FLEE, null);
+        pr.groups.get("Red").order = new Order(OrderType.HOLD, null);
+        p.home = new Pos(5, 5, 5);
+        StartState.restore(pr);
+        Profile back = pr.bot("A");
+        check(back.mood == Mood.CALM && back.tags.isEmpty() && back.order == null, "behaviour restored");
+        check(back.home.x == 5, "set start place kept");
+        check(pr.groups.get("Red").order == null, "group order restored");
+        pr.bots.clear();
+        StartState.restore(pr);
+        check(pr.bot("A") != null, "removed-on-death character comes back");
     }
     static void timeline() {
         Timeline.Track t = track(101);

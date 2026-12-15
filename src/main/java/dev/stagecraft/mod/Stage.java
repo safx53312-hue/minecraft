@@ -105,7 +105,10 @@ public final class Stage implements ModInitializer {
             if (!(player instanceof ServerPlayer sp) || !(entity instanceof BotPlayer bot) || !sp.isShiftKeyDown()
                     || hand != InteractionHand.MAIN_HAND || !sp.hasPermissions(2)) return InteractionResult.PASS;
             Profile p = project.bots.get(bot.profileId);
-            if (p != null) Menu.open(this, sp, p);
+            if (p != null) {
+                if (Sync.reachable(sp)) Sync.full(this, sp, "character:" + p.name);
+                else Menu.open(this, sp, p);
+            }
             return InteractionResult.SUCCESS;
         });
         UseEntityCallback.EVENT.register((player, world, hand, entity, hit) -> {
@@ -212,6 +215,8 @@ public final class Stage implements ModInitializer {
     Profile newProfile(String name, Pos home) {
         Profile p = new Profile();
         p.name = name; p.home = home; p.seed = name.hashCode();
+        p.death = project.settings.defaultDeath; p.targetLost = project.settings.defaultTargetLost;
+        p.outOfBounds = project.settings.defaultOutOfBounds;
         return p;
     }
     void add(Profile p) {
@@ -260,6 +265,7 @@ public final class Stage implements ModInitializer {
         if (d != null) release(d);
         despawn(p.id);
         project.bots.remove(p.id);
+        project.startBots.remove(p.id);
         brains.remove(p.id);
         save();
     }
@@ -457,6 +463,8 @@ public final class Stage implements ModInitializer {
     }
     private void begin() {
         restartClock();
+        if (!project.takeRan) StartState.capture(project);
+        project.takeRan = true;
         for (Profile p : project.bots.values()) {
             if (!p.present || p.dead) continue;
             if (production.waiting(p)) { despawn(p.id); continue; }
@@ -484,6 +492,8 @@ public final class Stage implements ModInitializer {
             p.home = at(b.serverLevel(), b.position(), b.getYRot(), b.getXRot());
             p.inventory = Items_.snapshot(b);
         }
+        StartState.capture(project);
+        project.takeRan = false;
         save();
     }
     int captureBlocks(ServerLevel level) {
@@ -510,6 +520,8 @@ public final class Stage implements ModInitializer {
         stopRecording();
         playing = false; countdown = -1; restartClock();
         respawns.clear(); delayed.clear();
+        StartState.restore(project);
+        project.takeRan = false;
         for (Group g : project.groups.values()) {
             g.morale = g.startMorale;
             if (g.objective != null && !g.objective.state.equals("active")) g.order = null; // drop the battle-plan order
@@ -523,7 +535,7 @@ public final class Stage implements ModInitializer {
             BotPlayer b = bots.get(p.id);
             if (b == null || b.isDeadOrDying()) { despawnDead(p.id); b = spawn(p, p.home); }
             b.stopUsingItem(); b.removeAllEffects(); b.clearFire();
-            b.forcedPose = null; b.setShiftKeyDown(false); b.setNoGravity(false); b.setDeltaMovement(Vec3.ZERO);
+            b.forcedPose = null; b.holdPose = null; b.sneakUntil = 0; b.setShiftKeyDown(false); b.setNoGravity(false); b.setDeltaMovement(Vec3.ZERO);
             b.teleportTo(level(p.home.dim), p.home.x, p.home.y, p.home.z, p.home.yaw, p.home.pitch);
             b.setYHeadRot(p.home.yaw);
             applyBody(b, p);
@@ -583,9 +595,10 @@ public final class Stage implements ModInitializer {
         if (b.level() != level) b.teleportTo(level, f.x, f.y, f.z, f.yaw, f.pitch);
         b.moveTo(f.x, f.y, f.z, f.yaw, f.pitch);
         b.setYHeadRot(f.head);
-        b.setShiftKeyDown(f.sneak); b.setSprinting(f.sprint); b.setOnGround(f.ground);
+        b.setShiftKeyDown(f.sneak || clock < b.sneakUntil); b.setSprinting(f.sprint); b.setOnGround(f.ground);
         Pose pose = f.pose >= 0 && f.pose < Pose.values().length ? Pose.values()[f.pose] : Pose.STANDING;
-        b.forcedPose = pose == Pose.SWIMMING || pose == Pose.FALL_FLYING || pose == Pose.SPIN_ATTACK ? pose : null;
+        b.forcedPose = b.holdPose != null ? b.holdPose
+            : pose == Pose.SWIMMING || pose == Pose.FALL_FLYING || pose == Pose.SPIN_ATTACK || pose == Pose.SLEEPING ? pose : null;
         b.getInventory().selected = f.slot;
     }
     private void playTracks(double prev) {
@@ -626,6 +639,8 @@ public final class Stage implements ModInitializer {
                 if (target != null && target.distanceToSqr(b) < 36) b.interactOn(target, InteractionHand.MAIN_HAND);
             }
             case "drop" -> b.drop("all".equals(e.data));
+            case "gesture" -> { Profile p = project.bots.get(b.profileId); if (p != null) react(p, e.data); }
+            case "say" -> { Profile p = project.bots.get(b.profileId); if (p != null) broadcast("<" + p.name + "> " + e.data); }
             default -> {} // "swap" is already covered by the equip events
         }
     }
@@ -637,7 +652,7 @@ public final class Stage implements ModInitializer {
             if (b.level() != d.level()) b.teleportTo(d.serverLevel(), d.getX(), d.getY(), d.getZ(), d.getYRot(), d.getXRot());
             b.moveTo(d.getX(), d.getY(), d.getZ(), d.getYRot(), d.getXRot());
             b.setYHeadRot(d.getYHeadRot());
-            b.setShiftKeyDown(d.isShiftKeyDown()); b.setSprinting(d.isSprinting()); b.setOnGround(d.onGround());
+            b.setShiftKeyDown(d.isShiftKeyDown() || clock < b.sneakUntil); b.setSprinting(d.isSprinting()); b.setOnGround(d.onGround());
             var inv = b.getInventory();
             for (int i = 0; i < inv.getContainerSize(); i++) {
                 var now = d.getInventory().getItem(i);
@@ -784,6 +799,7 @@ public final class Stage implements ModInitializer {
     private void onLeave(ServerPlayer p) {
         if (p instanceof BotPlayer || get() == null) return;
         stopCamera(p);
+        if (freeCameras.containsKey(p.getUUID())) freeCamera(p);
         if (controlling.containsKey(p.getUUID())) { if (recorder.active()) stopRecording(); release(p); }
         markerViewers.remove(p.getUUID());
         boolean anyoneLeft = server.getPlayerList().getPlayers().stream().anyMatch(o -> o != p && !(o instanceof BotPlayer) && o.hasPermissions(2));
@@ -817,24 +833,36 @@ public final class Stage implements ModInitializer {
         Vec3 ahead = b.position().add(b.getLookAngle().multiply(1, 0, 1));
         switch (kind) {
             case "stagger", "push" -> { b.serverLevel().broadcastDamageEvent(b, b.damageSources().generic()); shove(b, ahead, kind.equals("push") ? 0.9 : 0.4); }
-            case "stumble" -> { shove(b, b.position().add(b.position().subtract(ahead)), 0.3); b.setShiftKeyDown(true); later(12, () -> b.setShiftKeyDown(false)); }
-            case "fall" -> { b.forcedPose = Pose.SWIMMING; b.serverLevel().broadcastDamageEvent(b, b.damageSources().generic()); }
-            case "injured" -> { b.setShiftKeyDown(true); b.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0.05); }
-            case "recover" -> { b.forcedPose = null; b.setShiftKeyDown(false); applyBody(b, p); }
+            case "stumble" -> { shove(b, b.position().add(b.position().subtract(ahead)), 0.3); crouch(b, 12); }
+            case "fall" -> { b.holdPose = b.forcedPose = Pose.SWIMMING; b.serverLevel().broadcastDamageEvent(b, b.damageSources().generic()); }
+            case "injured" -> { crouch(b, Integer.MAX_VALUE - clock); b.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0.05); }
+            case "recover" -> { b.holdPose = b.forcedPose = null; b.sneakUntil = 0; b.setShiftKeyDown(false); applyBody(b, p); }
             case "disarm", "drop" -> production.disarm(p);
             case "nod" -> { for (int i = 0; i < 6; i++) { int k = i; later(1 + i * 4, () -> b.setXRot(k % 2 == 0 ? 25 : -5)); } }
             case "shake" -> { float y = b.getYHeadRot(); for (int i = 0; i < 6; i++) { int k = i; later(1 + i * 4, () -> b.setYHeadRot(y + (k % 2 == 0 ? 30 : -30))); } later(25, () -> b.setYHeadRot(y)); }
-            case "bow" -> { b.setShiftKeyDown(true); b.setXRot(45); later(30, () -> { b.setShiftKeyDown(false); b.setXRot(0); }); }
+            case "bow" -> { crouch(b, 30); b.setXRot(45); later(30, () -> b.setXRot(0)); }
             case "point" -> b.swing(InteractionHand.MAIN_HAND, true);
             case "clap" -> { for (int i = 0; i < 4; i++) later(1 + i * 6, () -> { b.swing(InteractionHand.MAIN_HAND, true); b.swing(InteractionHand.OFF_HAND, true); }); }
-            case "lie" -> b.forcedPose = Pose.SLEEPING;
+            case "lie" -> b.holdPose = b.forcedPose = Pose.SLEEPING;
             case "shieldbreak" -> { b.stopUsingItem(); b.getCooldowns().addCooldown(net.minecraft.world.item.Items.SHIELD, 100); }
-            case "kneel" -> b.setShiftKeyDown(true);
-            case "stand" -> { b.setShiftKeyDown(false); b.forcedPose = null; }
+            case "kneel" -> crouch(b, Integer.MAX_VALUE - clock);
+            case "stand" -> { b.sneakUntil = 0; b.setShiftKeyDown(false); b.holdPose = b.forcedPose = null; }
             case "jump" -> { if (b.onGround()) b.jumpFromGround(); }
             case "wave" -> { for (int i = 0; i < 4; i++) later(1 + i * 8, () -> b.swing(InteractionHand.MAIN_HAND, true)); }
             default -> throw new IllegalStateException("Unknown reaction " + kind);
         }
+    }
+
+    private void crouch(BotPlayer b, int ticks) {
+        b.sneakUntil = clock + ticks;
+        b.setShiftKeyDown(true);
+        later(Math.min(ticks, 100_000), () -> { if (clock >= b.sneakUntil) b.setShiftKeyDown(false); });
+    }
+    /** Emotes and lines performed during a recording become part of that character's track. */
+    void note(Profile p, String type, String data) {
+        ServerPlayer who = directorOf(p.id);
+        if (who == null) who = bots.get(p.id);
+        if (who != null && recorder.recording(p.id)) recorder.event(who, type, data);
     }
 
     // ---- cameras and markers ----
@@ -879,6 +907,22 @@ public final class Stage implements ModInitializer {
             if (s == null || (c.tick > 2 && v.getCamera() != c.stand)) { stopCamera(v); continue; }
             c.tick++;
             place(c, s);
+        }
+    }
+    private final Map<UUID, Cam> freeCameras = new HashMap<>();
+    /** Spectator flight from here; toggling again returns you to where you were. */
+    void freeCamera(ServerPlayer viewer) {
+        Cam c = freeCameras.remove(viewer.getUUID());
+        if (c == null) {
+            stopCamera(viewer);
+            c = new Cam();
+            c.before = viewer.gameMode.getGameModeForPlayer();
+            c.from = at(viewer.serverLevel(), viewer.position(), viewer.getYRot(), viewer.getXRot());
+            freeCameras.put(viewer.getUUID(), c);
+            viewer.setGameMode(GameType.SPECTATOR);
+        } else {
+            viewer.teleportTo(level(c.from.dim), c.from.x, c.from.y, c.from.z, c.from.yaw, c.from.pitch);
+            viewer.setGameMode(c.before);
         }
     }
     void markers(ServerPlayer viewer, boolean on) {

@@ -19,39 +19,49 @@ final class CharacterScreen extends StageScreen {
         JsonObject p = me();
         button(width - 60, 4, 50, "Back", () -> minecraft.setScreen(new DirectorScreen()));
         if (p == null) return;
+        // nine rows of settings above three rows of actions, whatever the window height
+        int step = Math.max(13, Math.min(20, (height - 90) / 9));
+        buttonHeight = step - 2;
         int col = (width - 30) / 3, y = 22;
         cycle(10, y, col, "Mode", p, "mode", "NPC", "ACTOR");
-        cycle(10, y += 20, col, "Temperament", p, "temperament", "AGGRESSIVE", "CALM", "DESPERATE", "CONFIDENT", "CAUTIOUS", "FEARFUL", "LOYAL", "PROTECTIVE", "RECKLESS", "TACTICAL");
-        cycle(10, y += 20, col, "Strength", p, "capability", "WEAK", "NORMAL", "STRONG", "POWERFUL");
-        cycle(10, y += 20, col, "Difficulty", p, "difficulty", "BEGINNER", "INTERMEDIATE", "ADVANCED", "EXPERT", "CUSTOM");
-        cycle(10, y += 20, col, "Mood", p, "mood", "CALM", "ALERT", "CONFIDENT", "ANGRY", "AFRAID", "CONFUSED", "GRIEVING", "CELEBRATORY");
-        cycle(10, y += 20, col, "Style", p, "style", "AUTO", "SWORD", "AXE_SHIELD", "TRIDENT", "BOW", "CROSSBOW", "MACE");
-        cycle(10, y += 20, col, "Role", p, "role", "FIGHTER", "CHARGER", "DEFENDER", "RANGED", "GUARD", "SCOUT", "MEDIC", "PROTECTOR");
-        cycle(10, y += 20, col, "On death", p, "death", "REMAIN_DEAD", "RESPAWN", "RETURN_HOME", "RESET_WITH_SCENE", "REMOVE");
+        cycle(10, y += step, col, "Temperament", p, "temperament", "AGGRESSIVE", "CALM", "DESPERATE", "CONFIDENT", "CAUTIOUS", "FEARFUL", "LOYAL", "PROTECTIVE", "RECKLESS", "TACTICAL");
+        cycle(10, y += step, col, "Strength", p, "capability", "WEAK", "NORMAL", "STRONG", "POWERFUL");
+        cycle(10, y += step, col, "Difficulty", p, "difficulty", "BEGINNER", "INTERMEDIATE", "ADVANCED", "EXPERT", "CUSTOM");
+        cycle(10, y += step, col, "Mood", p, "mood", "CALM", "ALERT", "CONFIDENT", "ANGRY", "AFRAID", "CONFUSED", "GRIEVING", "CELEBRATORY");
+        cycle(10, y += step, col, "Style", p, "style", "AUTO", "SWORD", "AXE_SHIELD", "TRIDENT", "BOW", "CROSSBOW", "MACE");
+        cycle(10, y += step, col, "Role", p, "role", "FIGHTER", "CHARGER", "DEFENDER", "RANGED", "GUARD", "SCOUT", "MEDIC", "PROTECTOR");
+        cycle(10, y += step, col, "On death", p, "death", "REMAIN_DEAD", "RESPAWN", "RETURN_HOME", "RESET_WITH_SCENE", "REMOVE");
 
         int x = 15 + col;
         y = 22;
         onOff(x, y, col, "Present", p, "present");
-        onOff(x, y += 20, col, "Active", p, "active");
-        onOff(x, y += 20, col, "Playback", p, "playback");
-        onOff(x, y += 20, col, "Autonomous", p, "autonomous");
-        onOff(x, y += 20, col, "Frozen", p, "frozen");
-        cycle(x, y += 20, col, "Target lost", p, "targetLost", "targetlost", "NEAREST_ENEMY", "HOLD");
-        cycle(x, y += 20, col, "Out of bounds", p, "outOfBounds", "outofbounds", "IGNORE", "RETURN_HOME", "FREEZE");
+        onOff(x, y += step, col, "Active", p, "active");
+        onOff(x, y += step, col, "Playback", p, "playback");
+        onOff(x, y += step, col, "Autonomous", p, "autonomous");
+        onOff(x, y += step, col, "Frozen", p, "frozen");
+        cycleField(x, y += step, col, "Target lost", p, "targetLost", "targetlost", "NEAREST_ENEMY", "HOLD");
+        cycleField(x, y += step, col, "Out of bounds", p, "outOfBounds", "outofbounds", "IGNORE", "RETURN_HOME", "FREEZE");
 
         x = 20 + col * 2;
         y = 22;
         text(x, y, col, "name", str(p, "name"), "name");
-        text(x, y += 20, col, "skin", str(p, "skin"), "skin (player name)");
-        text(x, y += 20, col, "faction", str(p, "faction"), "faction");
-        text(x, y += 20, col, "squad", str(p, "squad"), "squad");
-        text(x, y += 20, col, "target", str(p, "target"), "target: player:Name");
-        text(x, y += 20, col, "tag", "", "tag: +x or -x");
-        text(x, y += 20, col, "kit", str(p, "kit"), "kit name");
-        text(x, y += 20, col, "lookat", str(p, "lookAt"), "look at");
-        text(x, y += 20, col, "script", str(p, "script"), "script name");
+        text(x, y += step, col, "skin", str(p, "skin"), "skin (player name)");
+        text(x, y += step, col, "faction", str(p, "faction"), "faction");
+        text(x, y += step, col, "squad", str(p, "squad"), "squad");
+        text(x, y += step, col, "target", str(p, "target"), "target: player:Name");
+        text(x, y += step, col, "tag", "", "tag: +x or -x");
+        text(x, y += step, col, "kit", str(p, "kit"), "kit name");
+        text(x, y += step, col, "lookat", str(p, "lookAt"), "look at");
+        text(x, y += step, col, "script", str(p, "script"), "script name");
 
-        int w = (width - 30) / 6, by = height - 46;
+        int w = (width - 30) / 6, by = height - 66;
+        button(10, by, w, "Inventory", () -> StageClient.command("stage menu " + name));
+        button(12 + w, by, w, "Script", () -> minecraft.setScreen(new ScriptScreen(name, str(p, "script").isEmpty() ? name + "_script" : str(p, "script"))));
+        String track = str(p, "track");
+        button(14 + w * 2, by, w * 2, "Track: " + (track.isEmpty() ? "-" : track), () -> set("track", nextTrack(track)));
+        button(18 + w * 4, by, w, "Save clip", () -> { if (!track.isEmpty()) StageClient.act("stage clip save " + name + "_clip " + track); });
+        button(20 + w * 5, by, w, "Zone off", () -> set("zone", "none"));
+        by += 20;
         button(10, by, w, "Act as", () -> { StageClient.command("stage control " + name); onClose(); });
         button(12 + w, by, w, "Leave", () -> { StageClient.command("stage release"); onClose(); });
         button(14 + w * 2, by, w, "Record", () -> { StageClient.command("stage record start " + name); onClose(); });
@@ -61,23 +71,27 @@ final class CharacterScreen extends StageScreen {
             StageClient.command("stage kit save " + name + "_kit");
             StageClient.act("stage kit apply " + name + "_kit " + name);
         });
-        by += 20;
+        by += step;
         var other = box(10, by + 1, w * 2, "", "new name / template");
         button(14 + w * 2, by, w, "Duplicate", () -> { if (!other.getValue().isEmpty()) StageClient.act("stage duplicate " + name + " " + other.getValue()); });
         button(16 + w * 3, by, w, "Template", () -> StageClient.act("stage template save " + (other.getValue().isEmpty() ? name : other.getValue()) + " " + name));
         button(20 + w * 5, by, w, "Remove", () -> { StageClient.act("stage remove " + name); minecraft.setScreen(new DirectorScreen()); });
     }
 
+    /** Choosing a saved recording is how it gets "loaded" onto this character. */
+    private String nextTrack(String current) {
+        var names = new java.util.ArrayList<String>();
+        names.add("none");
+        array("tracks").forEach(e -> names.add(str(e.getAsJsonObject(), "name")));
+        return next(current.isEmpty() ? "none" : current, names.toArray(String[]::new));
+    }
+
     private void cycle(int x, int y, int w, String label, JsonObject p, String key, String... values) {
-        cycleAs(x, y, w, label, str(p, key), key, values);
+        cycleField(x, y, w, label, p, key, key, values);
     }
-    private void cycle(int x, int y, int w, String label, JsonObject p, String field, String key, String a, String b) {
-        cycleAs(x, y, w, label, str(p, field), key, new String[]{a, b});
-    }
-    private void cycle(int x, int y, int w, String label, JsonObject p, String field, String key, String a, String b, String c) {
-        cycleAs(x, y, w, label, str(p, field), key, new String[]{a, b, c});
-    }
-    private void cycleAs(int x, int y, int w, String label, String value, String key, String[] values) {
+    /** For settings whose state field and command word differ. */
+    private void cycleField(int x, int y, int w, String label, JsonObject p, String field, String key, String... values) {
+        String value = str(p, field);
         button(x, y, w, label + ": " + value, () -> set(key, next(value, values)));
     }
     private void onOff(int x, int y, int w, String label, JsonObject p, String key) {

@@ -115,6 +115,10 @@ public final class Model {
         /** Optional stage box; used for block restore and out-of-bounds handling. */
         public Pos boundsMin, boundsMax;
         public boolean blockDamage = true, shiftSwapStops = true;
+        /** Scene defaults given to newly created characters. */
+        public DeathPolicy defaultDeath = DeathPolicy.RESET_WITH_SCENE;
+        public TargetLost defaultTargetLost = TargetLost.NEAREST_ENEMY;
+        public OutOfBounds defaultOutOfBounds = OutOfBounds.IGNORE;
         /** What other characters do while you record: normal, tracks or still. */
         public String duringRecording = "normal";
     }
@@ -170,6 +174,10 @@ public final class Model {
         public Map<String, Pool> pools = new LinkedHashMap<>();
         public double bpm = 120; public int beatOffset = 0;
         public String note = "";
+        /** Snapshot that reset restores; taken at /start or "set start". */
+        public Map<String, Profile> startBots = new LinkedHashMap<>();
+        public Map<String, Group> startGroups = new LinkedHashMap<>();
+        public boolean takeRan;
 
         public int beatTick(int beat) { return beatOffset + (int) Math.round(beat * 1200.0 / bpm); }
 

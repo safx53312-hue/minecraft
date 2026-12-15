@@ -11,6 +11,9 @@ import net.minecraft.world.entity.Pose;
 public final class BotPlayer extends ServerPlayer {
     public final String profileId;
     public Pose forcedPose;
+    /** A staged reaction holding a pose or crouch over whatever the track says. */
+    Pose holdPose;
+    int sneakUntil;
 
     public BotPlayer(MinecraftServer server, ServerLevel level, GameProfile game, String profileId) {
         super(server, level, game, ClientInformation.createDefault());

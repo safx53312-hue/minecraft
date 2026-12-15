@@ -82,6 +82,12 @@ final class Commands_ {
         if (src.getEntity() instanceof ServerPlayer p) return p;
         throw new IllegalStateException("A player has to run this");
     }
+    /** The character the person running the command is currently playing. */
+    private static Profile mine(CommandSourceStack src, Stage s) {
+        Profile p = s.profileOf(player(src));
+        if (p == null) throw new IllegalStateException("Take control of a character first");
+        return p;
+    }
     private static List<Profile> pick(Stage s, String sel) {
         List<Profile> l = s.project.select(sel);
         if (l.isEmpty()) throw new IllegalStateException("No characters match " + sel);
@@ -221,9 +227,15 @@ final class Commands_ {
                 if (!a[2].equals("none") && s.production.point(a[2]) == null) throw new IllegalStateException("Look at a player, a mark, x,y,z or none");
                 pick(s, a[1]).forEach(p -> p.lookAt = a[2].equals("none") ? null : a[2]);
             }
-            case "say" -> { s.broadcast("<" + one(s, a[1]).name + "> " + tail(line, 2)); reply = null; }
+            case "say" -> {
+                Profile p = a[1].equals("me") ? mine(src, s) : one(s, a[1]);
+                s.note(p, "say", tail(line, 2));
+                s.broadcast("<" + p.name + "> " + tail(line, 2));
+                reply = null;
+            }
             case "scene", "take" -> reply = sceneCmd(s, a, line);
             case "marker" -> pr.markers.put(a[1], s.sceneTick);
+            case "menu" -> Menu.openInventory(s, player(src), one(s, a[1]));
             case "markers" -> s.markers(player(src), bool(a[1]));
             case "rehearse" -> { var w = s.rehearse(); reply = w.isEmpty() ? "All recorded paths are clear" : String.join("\n", w); }
             case "config" -> {
@@ -237,11 +249,14 @@ final class Commands_ {
                     case "maxbots" -> st.maxBots = Math.max(1, num(a[2]));
                     case "blockdamage" -> st.blockDamage = bool(a[2]);
                     case "stopkey" -> st.shiftSwapStops = bool(a[2]);
+                    case "death" -> { st.defaultDeath = en(DeathPolicy.class, a[2]); pr.bots.values().forEach(p -> p.death = st.defaultDeath); }
+                    case "targetlost" -> { st.defaultTargetLost = en(TargetLost.class, a[2]); pr.bots.values().forEach(p -> p.targetLost = st.defaultTargetLost); }
+                    case "outofbounds" -> { st.defaultOutOfBounds = en(OutOfBounds.class, a[2]); pr.bots.values().forEach(p -> p.outOfBounds = st.defaultOutOfBounds); }
                     case "duringrecording" -> {
                         if (!List.of("normal", "tracks", "still").contains(a[2])) throw new IllegalArgumentException("normal tracks still");
                         st.duringRecording = a[2];
                     }
-                    default -> throw new IllegalArgumentException("friendlyfire cinematic onstop onleave ondeath maxbots blockdamage stopkey duringrecording");
+                    default -> throw new IllegalArgumentException("friendlyfire cinematic onstop onleave ondeath maxbots blockdamage stopkey duringrecording death targetlost outofbounds");
                 }
             }
             case "sync" -> { Sync.full(s, player(src), a.length > 1 ? a[1] : ""); reply = null; }
@@ -281,7 +296,10 @@ final class Commands_ {
                     reply = "Phase " + s.phase + (s.phase < pr.phases.size() ? " (" + pr.phases.get(s.phase) + ")" : "");
                 }
             }
-            case "gesture" -> pick(s, a[1]).forEach(p -> s.react(p, a[2]));
+            case "gesture" -> (a[1].equals("me") ? List.of(mine(src, s)) : pick(s, a[1])).forEach(p -> {
+                s.react(p, a[2]);
+                s.note(p, "gesture", a[2]);
+            });
             case "disarm" -> pick(s, a[1]).forEach(s.production::disarm);
             case "handoff" -> s.production.handoff(one(s, a[1]), one(s, a[2]));
             case "mood" -> {
@@ -576,6 +594,20 @@ final class Commands_ {
         }
         if (a[2].equals("delete")) { scripts.remove(a[1]); return "Deleted"; }
         if (a[2].equals("assign")) { pick(s, a[3]).forEach(p -> p.script = a[1]); return "Assigned"; }
+        if (a[2].equals("preview")) {
+            if (!scripts.containsKey(a[1])) throw new IllegalStateException("No script " + a[1]);
+            s.reset();
+            pick(s, a[3]).forEach(p -> p.script = a[1]);
+            s.startCountdown();
+            return "Previewing " + a[1];
+        }
+        if (a[2].equals("remove")) {
+            Script x = scripts.get(a[1]);
+            int i = num(a[3]);
+            if (x == null || i < 0 || i >= x.steps.size()) throw new IllegalStateException("No such step");
+            x.steps.remove(i);
+            return "Removed";
+        }
         int colon = line.indexOf(" : ");
         if (colon < 0) throw new IllegalArgumentException("script <name> at <seconds> : <command>");
         Script.Step st = new Script.Step();
@@ -585,7 +617,7 @@ final class Commands_ {
                 throw new IllegalArgumentException("hit died leader_down order phase health_below near");
             st.when = a[3];
             st.arg = a[4].equals(":") ? "" : a[4];
-        } else throw new IllegalArgumentException("at | when | show | delete | assign");
+        } else throw new IllegalArgumentException("at | when | show | delete | assign | preview | remove");
         String cmd = line.substring(colon + 3);
         st.command = cmd.startsWith("/") ? cmd.substring(1) : cmd;
         scripts.computeIfAbsent(a[1], k -> new Script()).steps.add(st);
@@ -707,12 +739,23 @@ final class Commands_ {
                 Vec3 p = src.getPosition();
                 t.dx = p.x - f.x; t.dy = p.y - f.y; t.dz = p.z - f.z;
             }
+            case "rotkey" -> t.turnKey(num(a[3]), (float) dec(a[4]), (float) dec(a[5]));
+            case "posekey" -> {
+                if (!List.of("stand", "crouch", "swim", "sleep", "spin").contains(a[4])) throw new IllegalArgumentException("stand crouch swim sleep spin");
+                t.poseKey(num(a[3]), a[4]);
+            }
+            case "delkey" -> { if (!t.deleteKey(num(a[3]))) throw new IllegalStateException("No key at that tick"); }
+            case "movekey", "copykey" -> {
+                if (!t.copyKey(num(a[3]), num(a[4]), a[1].equals("movekey"))) throw new IllegalStateException("No key at that tick");
+            }
             case "keyhere" -> {
                 // correct the path so that at this recorded tick the Actor is where you are standing
                 int tick = num(a[3]);
                 Timeline.Frame f = t.frames.get(Math.max(0, Math.min(tick, t.frames.size() - 1)));
                 Vec3 at = src.getPosition();
                 t.key(tick, at.x - f.x - t.dx, at.y - f.y - t.dy, at.z - f.z - t.dz, Easing.SMOOTH);
+                if (src.getEntity() != null)
+                    t.turnKey(tick, net.minecraft.util.Mth.wrapDegrees(src.getRotation().y - f.yaw), src.getRotation().x - f.pitch);
             }
             case "key" -> t.key(num(a[3]), dec(a[4]), dec(a[5]), dec(a[6]), a.length > 7 ? en(Easing.class, a[7]) : Easing.SMOOTH);
             case "copy" -> {
@@ -724,7 +767,7 @@ final class Commands_ {
             case "delete" -> { tracks.remove(t.name); s.project.bots.values().forEach(p -> { if (t.name.equals(p.track)) p.track = null; }); }
             case "assign" -> one(s, a[3]).track = t.name;
             case "pause" -> t.paused = !t.paused;
-            default -> throw new IllegalArgumentException("list trim speed offset move here key keyhere copy delete assign pause");
+            default -> throw new IllegalArgumentException("list trim speed offset move here key rotkey posekey delkey movekey copykey keyhere copy delete assign pause");
         }
         return "OK";
     }
@@ -735,6 +778,7 @@ final class Commands_ {
             case "list" -> { return cams.isEmpty() ? "No shots" : String.join(", ", cams.keySet()); }
             case "delete" -> cams.remove(a[2]);
             case "stop" -> s.stopCamera(player(src));
+            case "free" -> s.freeCamera(player(src));
             case "play" -> {
                 ServerPlayer viewer = a.length > 3 ? s.server.getPlayerList().getPlayerByName(a[3]) : player(src);
                 if (viewer == null) throw new IllegalStateException("No player " + a[3]);
@@ -757,7 +801,7 @@ final class Commands_ {
                 if (a.length > 5) shot.height = dec(a[5]);
                 if (a.length > 6) shot.degreesPerSecond = dec(a[6]);
             }
-            default -> throw new IllegalArgumentException("key orbit follow lookat play stop delete list");
+            default -> throw new IllegalArgumentException("key orbit follow lookat play stop free delete list");
         }
         return "OK";
     }

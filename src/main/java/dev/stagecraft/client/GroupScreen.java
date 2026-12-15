@@ -31,6 +31,16 @@ final class GroupScreen extends StageScreen {
         cycle(y += 20, "Broken morale", str(g, "onBroken"), "onbroken", "flee", "desperate", "protect");
         cycle(y += 20, "Members on death", "set...", "death", "REMAIN_DEAD", "RESPAWN", "RETURN_HOME", "RESET_WITH_SCENE", "REMOVE");
 
+        var at = box(436, 23, 40, "10", "sec");
+        String[] orders = {"ADVANCE", "HOLD", "RETREAT", "REGROUP", "DEFEND", "ATTACK_ENEMIES"};
+        for (int i = 0; i < orders.length; i++) {
+            String order = orders[i];
+            button(436, 42 + i * 20, 90, order.toLowerCase().replace('_', ' ') + " @", () -> {
+                String who = (flag(g, "squad") ? "squad:" : "faction:") + name;
+                String sec = at.getValue().trim();
+                if (!sec.isEmpty()) StageClient.act("stage cue " + name + "_" + sec.replace('.', '_') + " TIME " + sec + " : stage order " + who + " " + order);
+            });
+        }
         String[] shapes = {"FILE", "ROWS", "LINE", "WEDGE", "CIRCLE", "RING"};
         for (int i = 0; i < shapes.length; i++) {
             String s = shapes[i];

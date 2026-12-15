@@ -5,11 +5,14 @@ import net.minecraft.client.gui.GuiGraphics;
 
 /** One row per track, plus cues, camera cuts and markers. Click the ruler to scrub; drag a clip to move it. */
 final class TimelineScreen extends StageScreen {
-    private static final int LEFT = 90, TOP = 68, ROW = 16;
+    private static final int LEFT = 90, TOP = 88, ROW = 16;
     private static double pixelsPerSecond = 20, scroll;
     private static int cursor;
     private static String selected = "";
     private int firstRow;
+    /** Recorded tick of the chosen keyframe on the selected clip, or -1. */
+    private static int key = -1;
+    private static int pose;
     private boolean scrubbing;
     private String dragging;
     private int dragFrom, dragOffset;
@@ -59,6 +62,26 @@ final class TimelineScreen extends StageScreen {
             if (t != null) edit("keyhere " + selected + " " + local(t));
         });
         tool(bx, y, 62, "Save clip", () -> { if (track() != null) StageClient.act("stage clip save " + selected + "_clip" + cursor + " " + selected); });
+        bx = 10; y = 62;
+        bx = tool(bx, y, 62, "Key move", () -> { var t = track(); if (t != null && key >= 0) { edit("movekey " + selected + " " + key + " " + local(t)); key = local(t); } });
+        bx = tool(bx, y, 62, "Key copy", () -> { var t = track(); if (t != null && key >= 0) edit("copykey " + selected + " " + key + " " + local(t)); });
+        bx = tool(bx, y, 56, "Key del", () -> { if (key >= 0) edit("delkey " + selected + " " + key); key = -1; });
+        bx = tool(bx, y, 56, "Turn key", () -> {
+            var t = track();
+            var me = minecraft.player;
+            if (t != null && me != null)
+                edit("rotkey " + selected + " " + local(t) + " " + Math.round(me.getYRot() % 360) + " " + Math.round(me.getXRot()));
+        });
+        String[] poses = {"crouch", "stand", "swim", "sleep", "spin"};
+        bx = tool(bx, y, 78, "Pose: " + poses[pose], () -> {
+            var t = track();
+            if (t != null) edit("posekey " + selected + " " + local(t) + " " + poses[pose]);
+        });
+        bx = tool(bx, y, 20, ">", () -> { pose = (pose + 1) % poses.length; rebuildWidgets(); });
+        tool(bx, y, 62, "Paste clip", () -> {
+            var t = track();
+            if (t != null) StageClient.act("stage clip append " + selected + "_clip" + cursor + " " + str(t, "actor"));
+        });
         button(width - 60, 4, 50, "Back", () -> minecraft.setScreen(new DirectorScreen()));
     }
     private int tool(int x, int y, int w, String label, Runnable run) {
@@ -68,7 +91,7 @@ final class TimelineScreen extends StageScreen {
 
     @Override
     void overlay(GuiGraphics g, int mouseX, int mouseY) {
-        g.drawString(font, String.format("%.2fs  %s", cursor / 20.0, selected), 80, 8, 0xFFFFDD66);
+        g.drawString(font, String.format("%.2fs  %s%s", cursor / 20.0, selected, key >= 0 ? "  key@" + key : ""), 80, 8, 0xFFFFDD66);
         int bottom = height - 30;
         g.fill(LEFT, TOP - 10, width - 6, TOP, 0xFF303040);
         double step = pixelsPerSecond >= 40 ? 1 : pixelsPerSecond >= 10 ? 5 : 20;
@@ -77,7 +100,9 @@ final class TimelineScreen extends StageScreen {
             g.drawString(font, (int) s + "s", x(s * 20) + 2, TOP - 9, 0xFFAAAAAA);
         }
         var tracks = array("tracks");
-        int rows = Math.max(1, (bottom - TOP - ROW * 2) / ROW);
+        var groups = array("groups");
+        int groupRows = Math.min(3, groups.size());
+        int rows = Math.max(1, (bottom - TOP - ROW * (2 + groupRows)) / ROW);
         for (int i = 0; i < rows && firstRow + i < tracks.size(); i++) {
             JsonObject t = tracks.get(firstRow + i).getAsJsonObject();
             int y = TOP + 2 + i * ROW, off = t.get("offset").getAsInt();
@@ -86,6 +111,17 @@ final class TimelineScreen extends StageScreen {
             clipped(g, x(off), y, x(off + t.get("duration").getAsInt()), y + ROW - 3, flag(t, "paused") ? 0xFF555555 : on ? 0xFF4F8FD0 : 0xFF335A80);
             t.getAsJsonArray("actions").forEach(e -> clipped(g, x(e.getAsInt()), y + 9, x(e.getAsInt()) + 2, y + ROW - 3, 0xFFFF7766));
             t.getAsJsonArray("keys").forEach(e -> clipped(g, x(e.getAsInt()) - 2, y, x(e.getAsInt()) + 2, y + 5, 0xFFFFDD66));
+        }
+        for (int i = 0; i < groupRows; i++) {
+            JsonObject group = groups.get(i).getAsJsonObject();
+            String who = (flag(group, "squad") ? "squad:" : "faction:") + str(group, "name");
+            int gy = bottom - ROW * (2 + groupRows - i);
+            g.drawString(font, font.plainSubstrByWidth(str(group, "name"), LEFT - 14), 8, gy + 3, 0xFFCC99FF);
+            for (var e : array("cues")) {
+                JsonObject c = e.getAsJsonObject();
+                int tick = c.get("tick").getAsInt();
+                if (tick >= 0 && str(c, "text").contains(who)) clipped(g, x(tick), gy, x(tick) + 4, gy + ROW - 3, 0xFFCC99FF);
+            }
         }
         int y = bottom - ROW * 2;
         g.drawString(font, "cues", 8, y + 3, 0xFFAAFFAA);
@@ -125,9 +161,15 @@ final class TimelineScreen extends StageScreen {
         if (mx >= LEFT && my >= TOP - 10 && my < TOP) { scrubbing = true; cursor = tickAt(mx); return true; }
         var tracks = array("tracks");
         int row = (int) Math.floor((my - TOP - 2) / ROW) + firstRow;
-        if (my >= TOP && my < height - 30 - ROW * 2 && row >= 0 && row < tracks.size()) {
+        if (my >= TOP && my < height - 30 - ROW * (2 + Math.min(3, array("groups").size())) && row >= 0 && row < tracks.size()) {
             JsonObject t = tracks.get(row).getAsJsonObject();
             selected = str(t, "name");
+            key = -1;
+            var keys = t.getAsJsonArray("keys");
+            for (int i = 0; i < keys.size(); i++)
+                if (Math.abs(mx - x(keys.get(i).getAsInt())) <= 3 && my < TOP + 2 + (row - firstRow) * ROW + 7)
+                    key = t.getAsJsonArray("localKeys").get(i).getAsInt();
+            if (key >= 0) return true;
             if (mx >= LEFT) { dragging = selected; dragFrom = tickAt(mx); dragOffset = t.get("offset").getAsInt(); }
             return true;
         }

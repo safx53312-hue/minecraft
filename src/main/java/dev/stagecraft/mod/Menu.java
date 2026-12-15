@@ -91,7 +91,7 @@ final class Menu {
     private static String onOff(boolean v) { return v ? "on" : "off"; }
 
     /** Rows 1-4: main inventory and hotbar. Row 5: boots, leggings, chestplate, helmet, offhand. */
-    private static void openInventory(Stage stage, ServerPlayer viewer, Profile p) {
+    static void openInventory(Stage stage, ServerPlayer viewer, Profile p) {
         BotPlayer bot = stage.bot(p.id);
         if (bot == null) throw new IllegalStateException(p.name + " is not in the world");
         SimpleContainer box = new SimpleContainer(45);
