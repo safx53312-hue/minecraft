@@ -48,6 +48,7 @@ The pause menu also shows a **Stop recording** button, and `/stage record stop` 
 | Area | Commands |
 |---|---|
 | Characters | `egg`, `spawn <prefix> [count] [template] [seed]`, `copy <name> <prefix> <count> [vary]`, `duplicate`, `template save|names|skins|kits`, `remove`, `list`, `status` |
+| Skins | PNG skins: open a character, press **Skin PNG**, pick a file from `.minecraft/stagecraft_skins/` or drop a 64x64 .png onto the screen. On a server you can also put PNGs in `<world>/stagecraft/skins/` and use `set <who> skin file:<name>`. `skins` lists them. Name a file `..._slim.png` for slim arms. A player name still works as a skin. |
 | Settings | `set <sel> <key> <value>` with mode, temperament, capability, difficulty, mood, intensity, style, role, faction, squad, tag, target, skin, name, health, damage, defense, speed, courage, personality, goals, relationship, dialogue, death, respawndelay, targetlost, outofbounds, custom.reaction/aim/strafe/block/crit/retreat |
 | Kits | `kit save|apply|delete`, `menu <name>` (edit inventory) |
 | Groups | `group <name> faction|squad`, `group <name> set leader|enemy|ally|tag|kit|style|difficulty|mood|morale|weight|onbroken|reactionspeed|order|plan|formation|objective|death` |
@@ -121,7 +122,7 @@ Check these yourself before relying on them in a shoot:
 - How fights, emotes, camera paths, orbit and follow shots **look**. Tests check state, not appearance.
 - Bow, crossbow, trident, mace and shield styles individually, and items from other mods.
 - Nether and End scenes.
-- Skins (they need the server to reach Mojang).
+- Player-name skins (they need the server to reach Mojang). PNG skins were tested in one client only.
 - Morale, objectives and battle plans during a live battle (the rules themselves are unit tested).
 - The disconnect and server-shutdown hooks themselves (the leave handling they call is tested).
 
