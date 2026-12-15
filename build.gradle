@@ -21,6 +21,12 @@ loom {
             vmArg "-Dfabric-api.gametest.report-file=${project.layout.buildDirectory.get()}/junit.xml"
             runDir 'build/gametest'
         }
+        smoke {
+            client()
+            name 'Client Smoke Test'
+            vmArg '-Dstagecraft.smoke=true'
+            runDir 'build/smoke'
+        }
     }
 }
 processResources {
