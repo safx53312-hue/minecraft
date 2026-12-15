@@ -365,7 +365,8 @@ public final class GameTests implements FabricGameTest {
             run(h, "start");
         });
         h.runAfterDelay(520, () -> {
-            leave(h, d);
+            h.getLevel().getServer().getPlayerList().getOps().remove(d.getGameProfile());
+            d.connection.onDisconnect(new net.minecraft.network.DisconnectionDetails(Component.literal("bye")));
             h.assertTrue(stage().paused, "leaving pauses the scene");
             run(h, "stage stop");
             h.succeed();
