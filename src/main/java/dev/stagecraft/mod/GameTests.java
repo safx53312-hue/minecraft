@@ -354,6 +354,8 @@ public final class GameTests implements FabricGameTest {
             run(h, "kill F1");
             run(h, "kill F2");
         });
+        h.runAfterDelay(365, () ->
+            h.assertTrue(h.getLevel().getServer().getPlayerList().getPlayerByName("F1") == null, "F1 really died"));
         h.runAfterDelay(440, () -> {
             h.assertTrue(stage().project.bot("F1") != null && !stage().project.bot("F1").dead, "F1 respawned");
             h.assertTrue(stage().project.bot("F2") == null, "F2 removed");

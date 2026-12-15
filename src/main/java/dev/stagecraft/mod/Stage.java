@@ -138,9 +138,10 @@ public final class Stage implements ModInitializer {
             Profile ap = att == null ? null : profileOf(att);
             if (!project.settings.friendlyFire && vp != null && ap != null && project.allied(vp, ap)) return false;
             if (vp != null) signals.add("HIT:" + vp.name);
-            if (project.settings.cinematic && (v instanceof BotPlayer || att instanceof BotPlayer)) {
+            // only attacks are cinematic: falls, explosions and /kill still hurt
+            if (project.settings.cinematic && att != null && att != v && (v instanceof BotPlayer || att instanceof BotPlayer)) {
                 v.serverLevel().broadcastDamageEvent(v, source);
-                if (att != null) later(1, () -> shove(v, att.position(), 0.35));
+                later(1, () -> shove(v, att.position(), 0.35));
                 return false;
             }
             // vanilla cancels knockback on players because their client normally applies it

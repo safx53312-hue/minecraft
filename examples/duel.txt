@@ -7,7 +7,7 @@ stage set Voss mode ACTOR
 stage set Kira active on
 stage set Voss active on
 stage config cinematic on
-stage mark center set
+stage mark set center
 stage look Kira Voss
 stage look Voss Kira
 stage cue line1 TIME 1 : stage say Kira You should not have come.
