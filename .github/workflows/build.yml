@@ -1,5 +1,7 @@
 name: build
 on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -21,10 +23,7 @@ jobs:
           set -o pipefail
           xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew runSmoke --stacktrace 2>&1 | tee smoke.log
           grep -q 'SMOKE PASS' smoke.log
-          ! grep 'LAYOUT off screen' smoke.log
-          for f in build/smoke/screenshots/*.png; do echo "SHOT $(basename $f) $(base64 -w0 $f)"; done > shots.txt
-      - name: Screenshots in log
-        run: fold -w 4000 shots.txt
+          if grep 'LAYOUT off screen' smoke.log; then exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -35,3 +34,35 @@ jobs:
         with:
           name: stagecraft-jar
           path: build/libs/*.jar
+
+  installed-jar:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: alone, slugs: "" }
+          - { name: carpet, slugs: "carpet" }
+          - { name: bbs, slugs: "bbs-mod,bbs" }
+          - { name: carpet-pvp, slugs: "carpet-pvp,carpetpvp" }
+          - { name: herobot, slugs: "herobot" }
+          - { name: vexbot, slugs: "vexbot" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Fetch the other mod
+        if: matrix.slugs != ''
+        run: python3 compat/fetch.py "${{ matrix.slugs }}"
+      - name: Run the built JAR in a normal client
+        timeout-minutes: 20
+        run: |
+          if [ -n "${{ matrix.slugs }}" ] && ! ls build/compat/*.jar; then echo "COMPAT ${{ matrix.name }} not testable"; exit 0; fi
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri > /dev/null
+          chmod +x gradlew
+          set -o pipefail
+          xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew prodSmoke --stacktrace 2>&1 | tee smoke.log
+          grep -q 'SMOKE PASS' smoke.log
+          echo "COMPAT ${{ matrix.name }} passed"

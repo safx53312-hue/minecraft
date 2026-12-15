@@ -11,6 +11,9 @@ dependencies {
     modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
     testImplementation 'com.google.code.gson:gson:2.10.1'
+    // the shipped JAR is tested in a normal (not development) client, optionally next to other mods
+    productionRuntimeMods "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+    productionRuntimeMods fileTree('build/compat') { include '*.jar' }
 }
 loom {
     runs {
@@ -41,3 +44,8 @@ tasks.register('coreTest', JavaExec) {
     mainClass = 'dev.stagecraft.CoreTest'
 }
 check.dependsOn coreTest
+
+tasks.register('prodSmoke', net.fabricmc.loom.task.prod.ClientProductionRunTask) {
+    jvmArgs.add('-Dstagecraft.smoke=true')
+    runDir.set(layout.buildDirectory.dir('prodSmoke'))
+}
