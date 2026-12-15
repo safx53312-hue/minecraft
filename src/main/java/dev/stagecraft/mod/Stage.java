@@ -800,6 +800,8 @@ public final class Stage implements ModInitializer {
     }
     private void onLeave(ServerPlayer p) {
         if (p instanceof BotPlayer || get() == null) return;
+        LOG.info("{} left; other operators: {}", p.getGameProfile().getName(), server.getPlayerList().getPlayers().stream()
+            .filter(o -> o != p && !(o instanceof BotPlayer) && o.hasPermissions(2)).map(o -> o.getGameProfile().getName() + "@" + System.identityHashCode(o)).toList());
         stopCamera(p);
         if (freeCameras.containsKey(p.getUUID())) freeCamera(p);
         if (controlling.containsKey(p.getUUID())) { if (recorder.active()) stopRecording(); release(p); }
