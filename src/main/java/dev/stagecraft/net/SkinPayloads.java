@@ -14,13 +14,13 @@ public final class SkinPayloads {
     /** The client-to-server packet limit is 32 KiB, so uploads are sent in pieces of this size. */
     public static final int CHUNK = 30_000;
 
-    private static <T extends CustomPacketPayload> CustomPacketPayload.Type<T> type(String id) {
+    private static <T extends CustomPacketPayload> CustomPacketPayload.Type<T> kind(String id) {
         return new CustomPacketPayload.Type<>(ResourceLocation.fromNamespaceAndPath("stagecraft", id));
     }
 
     /** Server to client: the picture for one skin name (sent again if it is replaced). */
     public record Data(String name, byte[] png) implements CustomPacketPayload {
-        public static final Type<Data> TYPE = type("skin_data");
+        public static final Type<Data> TYPE = kind("skin_data");
         public static final StreamCodec<RegistryFriendlyByteBuf, Data> CODEC = StreamCodec.composite(
             ByteBufCodecs.STRING_UTF8, Data::name, ByteBufCodecs.byteArray(MAX_BYTES), Data::png, Data::new);
         @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
@@ -28,7 +28,7 @@ public final class SkinPayloads {
 
     /** Server to client: this character wears that skin ("" puts back its normal one). */
     public record Assign(String uuid, String skin) implements CustomPacketPayload {
-        public static final Type<Assign> TYPE = type("skin_assign");
+        public static final Type<Assign> TYPE = kind("skin_assign");
         public static final StreamCodec<RegistryFriendlyByteBuf, Assign> CODEC = StreamCodec.composite(
             ByteBufCodecs.STRING_UTF8, Assign::uuid, ByteBufCodecs.STRING_UTF8, Assign::skin, Assign::new);
         @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
@@ -36,7 +36,7 @@ public final class SkinPayloads {
 
     /** Client to server: one piece of a skin file. */
     public record Upload(String name, int index, int count, byte[] data) implements CustomPacketPayload {
-        public static final Type<Upload> TYPE = type("skin_upload");
+        public static final Type<Upload> TYPE = kind("skin_upload");
         public static final StreamCodec<RegistryFriendlyByteBuf, Upload> CODEC = StreamCodec.composite(
             ByteBufCodecs.STRING_UTF8, Upload::name, ByteBufCodecs.VAR_INT, Upload::index,
             ByteBufCodecs.VAR_INT, Upload::count, ByteBufCodecs.byteArray(CHUNK), Upload::data, Upload::new);
