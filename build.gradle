@@ -33,6 +33,7 @@ loom {
     }
 }
 processResources {
+    from('examples') { into 'data/stagecraft/examples' }
     inputs.property 'version', project.version
     filesMatching('fabric.mod.json') { expand 'version': project.version }
 }

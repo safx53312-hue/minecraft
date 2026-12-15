@@ -284,6 +284,92 @@ public final class GameTests implements FabricGameTest {
         });
     }
 
+    // ---- the example scenes in the docs must run ----
+    private static void example(GameTestHelper h, String name) {
+        try (var in = GameTests.class.getResourceAsStream("/data/stagecraft/examples/" + name + ".txt")) {
+            h.assertTrue(in != null, "example " + name + " is in the jar");
+            for (String line : new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).split("\\R"))
+                if (!line.isBlank() && !line.startsWith("#")) run(h, line.trim());
+        } catch (java.io.IOException e) {
+            h.fail(e.toString());
+        }
+    }
+    @GameTest(template = EMPTY_STRUCTURE, batch = "e_example_duel", timeoutTicks = 500)
+    public void duelExampleRuns(GameTestHelper h) {
+        fresh(h);
+        example(h, "duel");
+        h.runAfterDelay(380, () -> {
+            h.assertTrue(stage().bots().size() == 2, "both alive after a cinematic duel");
+            run(h, "stage stop");
+            h.succeed();
+        });
+    }
+    @GameTest(template = EMPTY_STRUCTURE, batch = "f_example_battle", timeoutTicks = 1200)
+    public void battleExampleRuns(GameTestHelper h) {
+        fresh(h);
+        h.getLevel().getServer().setPvpAllowed(true);
+        example(h, "gate-battle");
+        h.runAfterDelay(900, () -> {
+            run(h, "stage status");
+            run(h, "stage reset");
+            h.assertTrue(stage().bots().size() == 16, "all sixteen return");
+            h.succeed();
+        });
+    }
+
+    // ---- several at once, death rules, leaving, saving (workflows 6 and 11) ----
+    @GameTest(template = EMPTY_STRUCTURE, batch = "g_multi", timeoutTicks = 900)
+    public void recordManyAtOnceThenDeathLeaveAndSave(GameTestHelper h) {
+        fresh(h);
+        var server = h.getLevel().getServer();
+        server.setPvpAllowed(true);
+        ServerPlayer d = director(h);
+        run(h, "stage spawn F 50");
+        run(h, "stage set F* tag +attack-enemy-team");
+        for (int i = 1; i <= 50; i++) run(h, "stage set F" + i + " faction " + (i % 2 == 0 ? "a" : "b"));
+        run(h, "stage group a set enemy b");
+        run(h, "stage config cinematic on");
+        as(h, d, "stage record start F*");
+        h.runAfterDelay(150, () -> {
+            Stage.LOG.info("PERF recording 50 fighting characters: {} ms per server tick",
+                String.format("%.2f", server.getAverageTickTimeNanos() / 1_000_000.0));
+            as(h, d, "stage record stop");
+            h.assertTrue(stage().project.tracks.size() == 50, "fifty synchronized tracks");
+            h.assertTrue(stage().project.tracks.values().stream().map(t -> t.frames.size()).distinct().count() == 1, "same length");
+            run(h, "stage reset");
+            run(h, "start");
+        });
+        h.runAfterDelay(340, () -> {
+            Stage.LOG.info("PERF playing back 50 tracks: {} ms per server tick",
+                String.format("%.2f", server.getAverageTickTimeNanos() / 1_000_000.0));
+            var saved = stage().store;
+            stage().save();
+            Project loaded = saved.loadProject();
+            h.assertTrue(loaded.bots.size() == 50 && loaded.tracks.size() == 50, "saved and readable");
+            run(h, "stage stop");
+            run(h, "stage set F1 death RESPAWN");
+            run(h, "stage set F1 respawndelay 2");
+            run(h, "stage set F2 death REMOVE");
+            run(h, "stage setstart");
+            run(h, "kill F1");
+            run(h, "kill F2");
+        });
+        h.runAfterDelay(440, () -> {
+            h.assertTrue(stage().project.bot("F1") != null && !stage().project.bot("F1").dead, "F1 respawned");
+            h.assertTrue(stage().project.bot("F2") == null, "F2 removed");
+            run(h, "stage reset");
+            h.assertTrue(stage().project.bot("F2") != null, "reset brings F2 back");
+            run(h, "stage config onleave PAUSE");
+            run(h, "start");
+        });
+        h.runAfterDelay(520, () -> {
+            leave(h, d);
+            h.assertTrue(stage().paused, "leaving pauses the scene");
+            run(h, "stage stop");
+            h.succeed();
+        });
+    }
+
     // ---- mass spawning (section 20) ----
     @GameTest(template = EMPTY_STRUCTURE, batch = "z_mass", timeoutTicks = 3000)
     public void massSpawningAndTickCost(GameTestHelper h) {

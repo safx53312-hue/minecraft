@@ -1,0 +1,26 @@
+# Two factions, a leader each, timed orders and an aftermath. Run from the middle of an open field.
+stage spawn Red 8
+stage spawn Blue 8
+stage set Red* faction red
+stage set Blue* faction blue
+stage group red set leader Red1
+stage group blue set leader Blue1
+stage group red set enemy blue
+stage group blue set enemy red
+stage group red set formation WEDGE
+stage group blue set formation ROWS
+stage group red set morale 0.9
+stage set all tag +attack-enemy-team
+stage set all tag +retreat-at-low-health
+stage set all temperament TACTICAL
+stage set Red1 role PROTECTOR
+stage set Blue2 role MEDIC
+stage config blockdamage off
+stage phase name 1 the charge
+stage cue open TIME 1 : stage say Red1 Hold the line!
+stage cue charge TIME 4 : stage call charge faction:red
+stage cue phase1 TIME 4 : stage phase 1
+stage cue rally LEADER_DOWN red : stage mood faction:red ANGRY 1
+stage cue aftermath TIME 40 : stage mood all GRIEVING 1
+start
+# afterwards: /stage reset puts everyone back for another take

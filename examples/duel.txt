@@ -1,0 +1,18 @@
+# A staged duel between two Actors. Stand on flat ground and run these in order.
+# Lines starting with # are notes. Put a / in front of each command when typing it.
+stage spawn Kira
+stage spawn Voss
+stage set Kira mode ACTOR
+stage set Voss mode ACTOR
+stage set Kira active on
+stage set Voss active on
+stage config cinematic on
+stage mark center set
+stage look Kira Voss
+stage look Voss Kira
+stage cue line1 TIME 1 : stage say Kira You should not have come.
+stage cue line2 TIME 3 : stage say Voss And yet here I am.
+stage cue fight TIME 5 : stage combo play exchange Kira Voss
+stage cue finish TIME 9 : stage combo play takedown Kira Voss
+stage cue after TIME 13 : stage gesture Kira bow
+start
