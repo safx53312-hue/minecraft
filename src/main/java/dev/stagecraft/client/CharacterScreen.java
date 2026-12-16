@@ -1,121 +1,135 @@
 package dev.stagecraft.client;
 
 import com.google.gson.JsonObject;
+import dev.stagecraft.client.Widgets.Flat;
+import java.util.ArrayList;
+import java.util.List;
 
-/** Everything about one character. */
+/** Everything about one character, split into five tabs. */
 final class CharacterScreen extends StageScreen {
-    private String name;
+    private static final String[] TABS = {"Identity", "Combat", "Tags", "Status", "Actions"};
+    private static final String[] TAGS = {"follow-leader", "protect-leader", "guard-area", "attack-enemy-team",
+        "attack-selected-player", "help-ally", "hold-position", "retreat-at-low-health"};
+    private static String tab = "Identity";
+    private static boolean confirmRemove;
+    private static String otherName = "";
+    private final String name;
 
-    CharacterScreen(String name) { super(name); this.name = name; }
+    CharacterScreen(String name) { super(name, "Cast"); this.name = name; }
 
     private JsonObject me() {
-        for (var e : array("bots")) if (str(e.getAsJsonObject(), "name").equals(name)) return e.getAsJsonObject();
+        for (JsonObject o : objects("bots")) if (str(o, "name").equals(name)) return o;
         return null;
     }
     private void set(String key, String value) { StageClient.act("stage set " + name + " " + key + " " + value); }
+    private void goCast() { confirmRemove = false; minecraft.setScreen(new DirectorScreen("Cast")); }
 
     @Override
-    protected void init() {
+    void build() {
+        button(8, 50, 46, "< Cast", this::goCast);
+        label(60, 54, name, GOLD);
+        int tx = Math.max(130, 60 + font.width(name) + 10), tw = Math.min(56, (width - tx - 8) / TABS.length - 2);
+        for (int i = 0; i < TABS.length; i++) {
+            String t = TABS[i];
+            addRenderableWidget(new Flat(tx + i * (tw + 2), 50, tw, H, t, t.equals(tab) ? Flat.TAB_ON : Flat.TAB, () -> { tab = t; confirmRemove = false; rebuildWidgets(); }));
+        }
         JsonObject p = me();
-        button(width - 60, 4, 50, "Back", () -> minecraft.setScreen(new DirectorScreen()));
-        if (p == null) return;
-        // nine rows of settings above three rows of actions, whatever the window height
-        int step = Math.max(13, Math.min(20, (height - 90) / 9));
-        buttonHeight = step - 2;
-        int col = (width - 30) / 3, y = 22;
-        cycle(10, y, col, "Mode", p, "mode", "NPC", "ACTOR");
-        cycle(10, y += step, col, "Temperament", p, "temperament", "AGGRESSIVE", "CALM", "DESPERATE", "CONFIDENT", "CAUTIOUS", "FEARFUL", "LOYAL", "PROTECTIVE", "RECKLESS", "TACTICAL");
-        cycle(10, y += step, col, "Strength", p, "capability", "WEAK", "NORMAL", "STRONG", "POWERFUL");
-        cycle(10, y += step, col, "Difficulty", p, "difficulty", "BEGINNER", "INTERMEDIATE", "ADVANCED", "EXPERT", "CUSTOM");
-        cycle(10, y += step, col, "Mood", p, "mood", "CALM", "ALERT", "CONFIDENT", "ANGRY", "AFRAID", "CONFUSED", "GRIEVING", "CELEBRATORY");
-        cycle(10, y += step, col, "Style", p, "style", "AUTO", "SWORD", "AXE_SHIELD", "TRIDENT", "BOW", "CROSSBOW", "MACE");
-        cycle(10, y += step, col, "Role", p, "role", "FIGHTER", "CHARGER", "DEFENDER", "RANGED", "GUARD", "SCOUT", "MEDIC", "PROTECTOR");
-        cycle(10, y += step, col, "On death", p, "death", "REMAIN_DEAD", "RESPAWN", "RETURN_HOME", "RESET_WITH_SCENE", "REMOVE");
+        if (p == null) { label(10, 80, "This character no longer exists.", DIM); return; }
+        int half = (width - 24) / 2, x1 = 8, x2 = 16 + half, y = 74;
+        switch (tab) {
+            case "Combat" -> {
+                cyc(x1, y, half, "Temperament", p, "temperament", "AGGRESSIVE", "CALM", "DESPERATE", "CONFIDENT", "CAUTIOUS", "FEARFUL", "LOYAL", "PROTECTIVE", "RECKLESS", "TACTICAL");
+                cyc(x1, y + ROW, half, "Strength", p, "capability", "WEAK", "NORMAL", "STRONG", "POWERFUL");
+                cyc(x1, y + ROW * 2, half, "Difficulty", p, "difficulty", "BEGINNER", "INTERMEDIATE", "ADVANCED", "EXPERT", "CUSTOM");
+                cyc(x1, y + ROW * 3, half, "Mood", p, "mood", "CALM", "ALERT", "CONFIDENT", "ANGRY", "AFRAID", "CONFUSED", "GRIEVING", "CELEBRATORY");
+                cyc(x2, y, half, "Style", p, "style", "AUTO", "SWORD", "AXE_SHIELD", "TRIDENT", "BOW", "CROSSBOW", "MACE");
+                cyc(x2, y + ROW, half, "Role", p, "role", "FIGHTER", "CHARGER", "DEFENDER", "RANGED", "GUARD", "SCOUT", "MEDIC", "PROTECTOR");
+                field(x2, y + ROW * 2, half, "Target", str(p, "target"), "player:Name", v -> set("target", v.isEmpty() ? "none" : v));
+                field(x2, y + ROW * 3, half, "Look at", str(p, "lookAt"), "mark or name", v -> set("lookat", v.isEmpty() ? "none" : v));
+            }
+            case "Tags" -> {
+                for (int i = 0; i < TAGS.length; i++) {
+                    String t = TAGS[i];
+                    boolean on = has(p, "tags", t);
+                    toggle(i < 4 ? x1 : x2, y + (i % 4) * ROW, half, Widgets.pretty(t.replace('-', '_')), on, v -> set("tag", (v ? "+" : "-") + t));
+                }
+                field(x1, y + ROW * 4 + 6, width - 16, "Custom tag", "", "+tag or -tag", v -> { if (!v.isEmpty()) set("tag", v.startsWith("+") || v.startsWith("-") ? v : "+" + v); });
+            }
+            case "Status" -> {
+                String[][] flags = {{"Present", "present"}, {"Active", "active"}, {"Playback", "playback"}, {"Autonomous", "autonomous"}, {"Frozen", "frozen"}};
+                for (int i = 0; i < flags.length; i++) {
+                    String key = flags[i][1];
+                    boolean on = flag(p, key);
+                    toggle(x1, y + i * ROW, half, flags[i][0], on, v -> set(key, v ? "on" : "off"));
+                }
+                cyc(x2, y, half, "On death", p, "death", "REMAIN_DEAD", "RESPAWN", "RETURN_HOME", "RESET_WITH_SCENE", "REMOVE");
+                cycle(x2, y + ROW, half, "Lost target", str(p, "targetLost"), new String[]{"NEAREST_ENEMY", "HOLD"}, v -> set("targetlost", v));
+                cycle(x2, y + ROW * 2, half, "Out of bounds", str(p, "outOfBounds"), new String[]{"IGNORE", "RETURN_HOME", "FREEZE"}, v -> set("outofbounds", v));
+                String track = str(p, "track");
+                List<String> tracks = new ArrayList<>(List.of("none"));
+                array("tracks").forEach(e -> tracks.add(str(e.getAsJsonObject(), "name")));
+                tip(cycle(x2, y + ROW * 3, half, "Track", track.isEmpty() ? "none" : track, tracks.toArray(String[]::new), v -> set("track", v)), "The saved recording this character performs");
+                button(x2, y + ROW * 4, (half - 4) / 2, "Edit script", () -> minecraft.setScreen(new ScriptScreen(name, str(p, "script").isEmpty() ? name + "_script" : str(p, "script"))));
+                tip(button(x2 + (half + 4) / 2, y + ROW * 4, (half - 4) / 2, "Leave zone", () -> set("zone", "none")), "Stop confining this character to a zone");
+            }
+            case "Actions" -> actions(p, half, y);
+            default -> {
+                field(x1, y, half, "Name", str(p, "name"), "name", v -> {
+                    if (v.isEmpty() || v.equals(name)) return;
+                    set("name", v);
+                    goCast();
+                });
+                field(x1, y + ROW, half, "Faction", str(p, "faction"), "faction", v -> set("faction", v.isEmpty() ? "none" : v));
+                field(x1, y + ROW * 2, half, "Squad", str(p, "squad"), "squad", v -> set("squad", v.isEmpty() ? "none" : v));
+                cyc(x1, y + ROW * 3, half, "Mode", p, "mode", "NPC", "ACTOR");
+                field(x2, y, half, "Skin", str(p, "skin"), "file:name or blank", v -> set("skin", v.isEmpty() ? "none" : v));
+                tip(button(x2, y + ROW, half, "Choose a skin PNG...", Flat.PRIMARY, () -> minecraft.setScreen(new SkinScreen(name))), "Pick or drop a 64x64 PNG");
+                field(x2, y + ROW * 2, half, "Kit", str(p, "kit"), "kit name", v -> set("kit", v.isEmpty() ? "none" : v));
+                tip(button(x2, y + ROW * 3, half, "Kit from my inventory", () -> {
+                    StageClient.command("stage kit save " + name + "_kit");
+                    StageClient.act("stage kit apply " + name + "_kit " + name);
+                }), "Give this character what you are carrying");
+            }
+        }
+    }
 
-        int x = 15 + col;
-        y = 22;
-        onOff(x, y, col, "Present", p, "present");
-        onOff(x, y += step, col, "Active", p, "active");
-        onOff(x, y += step, col, "Playback", p, "playback");
-        onOff(x, y += step, col, "Autonomous", p, "autonomous");
-        onOff(x, y += step, col, "Frozen", p, "frozen");
-        button(x, y += step, col, str(p, "targetLost").equals("HOLD") ? "Lost target: hold" : "Lost target: nearest",
-            () -> set("targetlost", str(p, "targetLost").equals("HOLD") ? "NEAREST_ENEMY" : "HOLD"));
-        cycleField(x, y += step, col, "Out of bounds", p, "outOfBounds", "outofbounds", "IGNORE", "RETURN_HOME", "FREEZE");
-
-        x = 20 + col * 2;
-        y = 22;
-        text(x, y, col, "name", str(p, "name"), "name");
-        text(x, y += step, col, "skin", str(p, "skin"), "skin: player name or file:png");
-        text(x, y += step, col, "faction", str(p, "faction"), "faction");
-        text(x, y += step, col, "squad", str(p, "squad"), "squad");
-        text(x, y += step, col, "target", str(p, "target"), "target: player:Name");
-        text(x, y += step, col, "tag", "", "tag: +x or -x");
-        text(x, y += step, col, "kit", str(p, "kit"), "kit name");
-        text(x, y += step, col, "lookat", str(p, "lookAt"), "look at");
-        text(x, y += step, col, "script", str(p, "script"), "script name");
-
-        int w = (width - 30) / 6, by = height - 66;
-        button(10, by, w, "Inventory", () -> StageClient.command("stage menu " + name));
-        button(12 + w, by, w, "Script", () -> minecraft.setScreen(new ScriptScreen(name, str(p, "script").isEmpty() ? name + "_script" : str(p, "script"))));
+    private void actions(JsonObject p, int half, int y) {
+        int w3 = (width - 20) / 3, x = 8;
+        tip(button(x, y, w3, "Play as", Flat.PRIMARY, () -> { StageClient.command("stage control " + name); onClose(); }), "Take control of this character");
+        button(x + w3 + 2, y, w3, "Return to me", () -> { StageClient.command("stage release"); onClose(); });
+        tip(button(x + (w3 + 2) * 2, y, w3, "Edit inventory", () -> StageClient.command("stage menu " + name)), "Opens a chest with this character's gear");
+        y += ROW;
+        button(x, y, w3, "Record", Flat.DANGER, () -> { StageClient.command("stage record start " + name); onClose(); });
+        button(x + w3 + 2, y, w3, "Stop REC", () -> StageClient.act("stage record stop"));
+        button(x + (w3 + 2) * 2, y, w3, "Preview", () -> { StageClient.command("stage record preview " + name); onClose(); });
+        y += ROW;
         String track = str(p, "track");
-        button(14 + w * 2, by, w * 2, "Track: " + (track.isEmpty() ? "-" : track), () -> set("track", nextTrack(track)));
-        button(18 + w * 4, by, w, "Save clip", () -> { if (!track.isEmpty()) StageClient.act("stage clip save " + name + "_clip " + track); });
-        button(20 + w * 5, by, w, "Zone off", () -> set("zone", "none"));
-        by += 20;
-        button(10, by, w, "Act as", () -> { StageClient.command("stage control " + name); onClose(); });
-        button(12 + w, by, w, "Leave", () -> { StageClient.command("stage release"); onClose(); });
-        button(14 + w * 2, by, w, "Record", () -> { StageClient.command("stage record start " + name); onClose(); });
-        button(16 + w * 3, by, w, "Stop REC", () -> StageClient.act("stage record stop"));
-        button(18 + w * 4, by, w, "Preview", () -> { StageClient.command("stage record preview " + name); onClose(); });
-        button(20 + w * 5, by, w, "Kit from me", () -> {
-            StageClient.command("stage kit save " + name + "_kit");
-            StageClient.act("stage kit apply " + name + "_kit " + name);
+        tip(button(x, y, w3, "Save clip", () -> { if (!track.isEmpty()) StageClient.act("stage clip save " + name + "_clip " + track); }), "Keep this character's recording as a reusable clip");
+        y += ROW + 6;
+        label(8, y + 4, "New name", DIM);
+        var other = box(64, y, width - 16 - 110 - 56, otherName, "copy or template name");
+        other.setResponder(v -> otherName = v);
+        int bx = width - 8 - 106;
+        button(bx, y, 52, "Duplicate", () -> { if (!otherName.isBlank()) StageClient.act("stage duplicate " + name + " " + otherName.trim()); });
+        button(bx + 54, y, 52, "Template", () -> StageClient.act("stage template save " + (otherName.isBlank() ? name : otherName.trim()) + " " + name));
+        y += ROW + 6;
+        button(8, y, 150, confirmRemove ? "Click again to remove" : "Remove character", Flat.DANGER, () -> {
+            if (!confirmRemove) { confirmRemove = true; rebuildWidgets(); return; }
+            confirmRemove = false;
+            StageClient.act("stage remove " + name);
+            minecraft.setScreen(new DirectorScreen("Cast"));
         });
-        by += step;
-        button(18 + w * 4, by, w, "Skin PNG", () -> minecraft.setScreen(new SkinScreen(name)));
-        var other = box(10, by + 1, w * 2, "", "new name / template");
-        button(14 + w * 2, by, w, "Duplicate", () -> { if (!other.getValue().isEmpty()) StageClient.act("stage duplicate " + name + " " + other.getValue()); });
-        button(16 + w * 3, by, w, "Template", () -> StageClient.act("stage template save " + (other.getValue().isEmpty() ? name : other.getValue()) + " " + name));
-        button(20 + w * 5, by, w, "Remove", () -> { StageClient.act("stage remove " + name); minecraft.setScreen(new DirectorScreen()); });
+    }
+
+    private void cyc(int x, int y, int w, String label, JsonObject p, String key, String... values) {
+        cycle(x, y, w, label, str(p, key), values, v -> set(key, v));
     }
 
     @Override
-    public void onFilesDrop(java.util.List<java.nio.file.Path> files) {
+    public void onFilesDrop(List<java.nio.file.Path> files) {
         files.stream().filter(f -> f.toString().toLowerCase().endsWith(".png")).findFirst().ifPresent(f -> {
             String saved = SkinClient.upload(f);
             if (saved != null) set("skin", "file:" + saved);
-        });
-    }
-
-    /** Choosing a saved recording is how it gets "loaded" onto this character. */
-    private String nextTrack(String current) {
-        var names = new java.util.ArrayList<String>();
-        names.add("none");
-        array("tracks").forEach(e -> names.add(str(e.getAsJsonObject(), "name")));
-        return next(current.isEmpty() ? "none" : current, names.toArray(String[]::new));
-    }
-
-    private void cycle(int x, int y, int w, String label, JsonObject p, String key, String... values) {
-        cycleField(x, y, w, label, p, key, key, values);
-    }
-    /** For settings whose state field and command word differ. */
-    private void cycleField(int x, int y, int w, String label, JsonObject p, String field, String key, String... values) {
-        String value = str(p, field);
-        button(x, y, w, label + ": " + value, () -> set(key, next(value, values)));
-    }
-    private void onOff(int x, int y, int w, String label, JsonObject p, String key) {
-        boolean v = flag(p, key);
-        button(x, y, w, label + ": " + (v ? "on" : "off"), () -> set(key, v ? "off" : "on"));
-    }
-    /** A text field with an OK button; empty clears settings that can be cleared. */
-    private void text(int x, int y, int w, String key, String value, String hint) {
-        var field = box(x, y + 1, w - 26, value, hint);
-        button(x + w - 24, y, 24, "OK", () -> {
-            String v = field.getValue().trim();
-            if (v.isEmpty() && (key.equals("name") || key.equals("tag") || key.equals("skin"))) return;
-            set(key, v.isEmpty() ? "none" : v);
-            if (key.equals("name")) minecraft.setScreen(new DirectorScreen());
         });
     }
 }

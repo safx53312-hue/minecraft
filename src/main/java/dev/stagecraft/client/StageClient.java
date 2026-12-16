@@ -5,6 +5,8 @@ import com.google.gson.JsonParser;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.stagecraft.mod.ActorEggItem;
 import dev.stagecraft.net.StatePayload;
+import java.util.ArrayList;
+import java.util.List;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
@@ -68,18 +70,23 @@ public final class StageClient implements ClientModInitializer {
         HudRenderCallback.EVENT.register((g, delta) -> {
             Minecraft mc = Minecraft.getInstance();
             if (mc.options.hideGui || mc.screen != null) return;
-            int y = 6;
+            List<String> lines = new ArrayList<>();
+            List<Integer> colors = new ArrayList<>();
             if (recording()) {
-                g.drawString(mc.font, "● REC " + hud.get("recording").getAsString() + "  " + hud.get("tick").getAsInt() / 20 + "s", 6, y, 0xFFFF5555);
-                y += 11;
-                g.drawString(mc.font, "Sneak + swap-hands, or Esc > Stop recording", 6, y, 0xFFCCCCCC);
-                y += 11;
+                lines.add("REC  " + hud.get("recording").getAsString() + "  " + hud.get("tick").getAsInt() / 20 + "s"); colors.add(0xFFFF5555);
+                lines.add("Sneak + swap-hands, or Esc > Stop recording"); colors.add(0xFFB8BFCC);
             } else if (hud.has("playing") && hud.get("playing").getAsBoolean()) {
-                g.drawString(mc.font, (hud.get("paused").getAsBoolean() ? "|| " : "▶ ") + hud.get("tick").getAsInt() / 20 + "s", 6, y, 0xFF77FF77);
-                y += 11;
+                lines.add((hud.get("paused").getAsBoolean() ? "Paused  " : "Playing  ") + hud.get("tick").getAsInt() / 20 + "s"); colors.add(0xFF77FF77);
             }
-            if (hud.has("controlling") && !hud.get("controlling").getAsString().isEmpty())
-                g.drawString(mc.font, "Acting as " + hud.get("controlling").getAsString(), 6, y, 0xFF77CCFF);
+            if (hud.has("controlling") && !hud.get("controlling").getAsString().isEmpty()) {
+                lines.add("Acting as " + hud.get("controlling").getAsString()); colors.add(0xFF77CCFF);
+            }
+            if (lines.isEmpty()) return;
+            int w = 0;
+            for (String l : lines) w = Math.max(w, mc.font.width(l));
+            g.fill(4, 4, 16 + w + 4, 8 + lines.size() * 11, 0x99101418);
+            if (recording()) g.fill(7, 7, 11, 11, 0xFFFF5555);
+            for (int i = 0; i < lines.size(); i++) g.drawString(mc.font, lines.get(i), 14, 7 + i * 11, colors.get(i));
         });
 
         // the on-screen stop button

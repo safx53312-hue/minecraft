@@ -37,6 +37,7 @@ final class Smoke {
     private static final List<String> failures = new ArrayList<>();
     private static int ticks, waited, total;
     private static boolean created, scripted;
+    private static int shots;
 
     static void install() {
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
@@ -85,7 +86,7 @@ final class Smoke {
             if (!type.isInstance(s)) throw new IllegalStateException("expected " + type.getSimpleName() + " but got " + s);
             LOG.info("opened {} with {} widgets", type.getSimpleName(), s.children().size());
             checkLayout(s);
-            Screenshot.grab(Minecraft.getInstance().gameDirectory, type.getSimpleName() + ".png",
+            Screenshot.grab(Minecraft.getInstance().gameDirectory, type.getSimpleName() + "_" + (++shots) + ".png",
                 Minecraft.getInstance().getMainRenderTarget(), c -> {});
         });
     }
@@ -119,6 +120,12 @@ final class Smoke {
             steps.addAll(rest);
         });
     }
+    /** Not navigation, playback control, or something that leaves the screen. */
+    private static boolean safe(String l) {
+        for (String n : StageScreen.NAV) if (l.equals(n)) return false;
+        return !(l.equals("Start") || l.equals("Pause") || l.equals("Resume") || l.equals("Stop") || l.equals("Reset") || l.startsWith("<")
+            || l.startsWith("Delete") || l.equals("Remove character") || l.startsWith("Click again") || l.equals("Preview"));
+    }
     private static void press(String label) {
         then(5, () -> {
             for (var c : new ArrayList<>(Minecraft.getInstance().screen.children()))
@@ -147,24 +154,37 @@ final class Smoke {
 
         send(30, "stage sync director");
         expect(DirectorScreen.class);
-        press("Groups"); press("Cameras"); press("Settings");
-        pressAll(l -> l.contains(":"));
+        press("Get egg");
+        for (String page : new String[]{"Groups", "Scene", "Cameras", "Settings"}) {
+            press(page);
+            expect(DirectorScreen.class);
+            pressAll(l -> safe(l) && !l.startsWith("Play") && !l.startsWith("Load") && !l.equals("Free camera") && !l.startsWith("⚑") && !l.startsWith("◆"));
+        }
         press("Cast");
+        expect(DirectorScreen.class);
 
         send(10, "stage sync character:Smoke2");
         expect(CharacterScreen.class);
-        pressAll(l -> l.contains(":"));
+        for (String tab : new String[]{"Combat", "Tags", "Status", "Actions", "Identity"}) {
+            press(tab);
+            expect(CharacterScreen.class);
+            pressAll(l -> l.contains(":") || l.equals("Stop REC") || l.equals("Save clip") || l.equals("Duplicate"));
+        }
 
         then(10, () -> mc.setScreen(new ScriptScreen("Smoke1", "s")));
         expect(ScriptScreen.class);
-        press("Assign");
+        pressAll(l -> l.equals("Assign") || l.contains(":") || l.equals("Add step"));
 
         then(10, () -> mc.setScreen(new EmoteScreen()));
         expect(EmoteScreen.class);
         send(5, "stage sync");
         then(10, () -> mc.setScreen(new GroupScreen("red")));
         expect(GroupScreen.class);
-        pressAll(l -> !l.equals("Back") && !l.equals("OK"));
+        for (String tab : new String[]{"Formation", "Orders", "Rules"}) {
+            press(tab);
+            expect(GroupScreen.class);
+            pressAll(l -> safe(l) && !l.equals("Rules") && !l.equals("Formation") && !l.equals("Orders") && !l.equals("OK"));
+        }
 
         then(10, () -> mc.setScreen(null));
         send(5, "stage sync timeline");
@@ -174,7 +194,11 @@ final class Smoke {
             s.mouseClicked(100, s.top + 6, 0); s.mouseReleased(100, s.top + 6, 0); // select the first clip
             s.mouseClicked(160, s.top - 5, 0); s.mouseReleased(160, s.top - 5, 0); // scrub on the ruler
         });
-        pressAll(l -> !l.equals("Back") && !l.equals("Delete"));
+        for (String tab : new String[]{"Clip", "Keys", "Library", "Transport"}) {
+            press(tab);
+            expect(TimelineScreen.class);
+            pressAll(l -> safe(l) && !l.equals("Clip") && !l.equals("Keys") && !l.equals("Library") && !l.equals("Transport") && !l.equals("Delete") && !l.equals("Del key"));
+        }
 
         // a PNG skin from this computer: upload, wear, and see it taken up by the client
         then(10, () -> {
