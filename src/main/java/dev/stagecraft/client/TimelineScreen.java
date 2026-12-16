@@ -25,6 +25,21 @@ final class TimelineScreen extends StageScreen {
 
     TimelineScreen() { super("Timeline", "Timeline"); cursor = StageClient.state.has("tick") ? StageClient.state.get("tick").getAsInt() : cursor; }
 
+    private int x(double tick) { return (int) (LEFT + (tick / 20.0 - scroll) * pixelsPerSecond); }
+    private int tickAt(double mx) { return Math.max(0, (int) Math.round(((mx - LEFT) / pixelsPerSecond + scroll) * 20)); }
+
+    private JsonObject track() {
+        for (var e : array("tracks")) if (str(e.getAsJsonObject(), "name").equals(selected)) return e.getAsJsonObject();
+        return null;
+    }
+    /** The recorded tick of the selected clip under the cursor. */
+    private int local(JsonObject t) {
+        return Math.max(0, (int) (t.get("trimStart").getAsInt() + (cursor - t.get("offset").getAsInt()) * t.get("speed").getAsDouble()));
+    }
+    private void edit(String format) {
+        if (track() != null) StageClient.act("stage track " + format);
+    }
+
     private int unit, cellX;
     /** Starts a row of buttons that share the width by weight. */
     private void strip(int count, int units) { unit = Math.max(8, (width - 16 - 2 * (count - 1)) / units); cellX = 8; }
