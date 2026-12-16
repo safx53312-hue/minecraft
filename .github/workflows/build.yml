@@ -27,7 +27,7 @@ jobs:
       - name: Print screenshots (temporary, for review)
         if: always()
         run: |
-          find build/smoke -name "*.png" | head -40 | while read f; do echo "SHOT $(basename $f) $(base64 -w0 $f)"; done; find build/smoke -name "*.png" | wc -l
+          find build/smoke -maxdepth 2 | head -30; find build/smoke -iname "*.png" -not -path "*stagecraft_skins*" -print0 | head -z -n 40 | while IFS= read -r -d "" f; do echo "SHOT $(basename "$f") $(base64 -w0 "$f")"; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
