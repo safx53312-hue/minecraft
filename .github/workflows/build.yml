@@ -27,7 +27,7 @@ jobs:
       - name: Print screenshots (temporary, for review)
         if: always()
         run: |
-          for f in build/smoke/screenshots/*.png; do echo "SHOT $(basename $f) $(base64 -w0 $f)"; done
+          find build/smoke -name "*.png" | head -40 | while read f; do echo "SHOT $(basename $f) $(base64 -w0 $f)"; done; find build/smoke -name "*.png" | wc -l
       - uses: actions/upload-artifact@v4
         if: always()
         with:
