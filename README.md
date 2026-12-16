@@ -28,11 +28,19 @@ For fights between characters the server needs `pvp=true`; `/start` warns you if
 
 To add a second Actor, record them the same way: the first one performs while you record.
 
+## The screens
+
+- **Cast**: search, spawn (name and count), and one row per character with Act, Rec and Preview. Click a name for its tabs: Identity, Combat, Tags, Status, Actions.
+- **Groups**: create factions and squads, battle calls on each row; click a name for Rules, Formation and Orders.
+- **Scene**: playback tools, takes and scenes, cues and markers.
+- **Cameras**: shots, free camera, markers. **Timeline**: Transport, Clip, Keys and Library tabs.
+- **Settings**: safety, recording and what happens on stop, leave or death. Click the left end of a "< value >" control to go back one value.
+
 ## Keys
 
 | Key | Does |
 |---|---|
-| K | Director panel (playback, cast, groups, cameras, settings) |
+| K | Director panel. One header on every screen: page tabs (Cast, Groups, Scene, Cameras, Timeline, Settings) and playback buttons (Start, Pause, Stop, Reset, Stop REC) |
 | J | Timeline |
 | G | Emotes and dialogue lines for the character you are playing |
 | Sneak + swap-hands | Stop recording (follows your swap-hands key; swapping is normal when not recording) |
@@ -48,7 +56,7 @@ The pause menu also shows a **Stop recording** button, and `/stage record stop` 
 | Area | Commands |
 |---|---|
 | Characters | `egg`, `spawn <prefix> [count] [template] [seed]`, `copy <name> <prefix> <count> [vary]`, `duplicate`, `template save|names|skins|kits`, `remove`, `list`, `status` |
-| Skins | PNG skins: open a character, press **Skin PNG**, pick a file from `.minecraft/stagecraft_skins/` or drop a 64x64 .png onto the screen. On a server you can also put PNGs in `<world>/stagecraft/skins/` and use `set <who> skin file:<name>`. `skins` lists them. Name a file `..._slim.png` for slim arms. A player name still works as a skin. |
+| Skins | PNG skins: open a character, press **Choose a skin PNG...** on the Identity tab, pick a file from `.minecraft/stagecraft_skins/` or drop a 64x64 .png onto the screen. On a server you can also put PNGs in `<world>/stagecraft/skins/` and use `set <who> skin file:<name>`. `skins` lists them. Name a file `..._slim.png` for slim arms. A player name still works as a skin. |
 | Settings | `set <sel> <key> <value>` with mode, temperament, capability, difficulty, mood, intensity, style, role, faction, squad, tag, target, skin, name, health, damage, defense, speed, courage, personality, goals, relationship, dialogue, death, respawndelay, targetlost, outofbounds, custom.reaction/aim/strafe/block/crit/retreat |
 | Kits | `kit save|apply|delete`, `menu <name>` (edit inventory) |
 | Groups | `group <name> faction|squad`, `group <name> set leader|enemy|ally|tag|kit|style|difficulty|mood|morale|weight|onbroken|reactionspeed|order|plan|formation|objective|death` |
@@ -82,7 +90,7 @@ Run automatically on every change, on a real 1.21.1 server or client (GitHub Act
 - Record a second Actor while the first plays; take save and load; same end point on a retake.
 - Track editing, keyframes, clips; cues, scripts, zones, combos; explosion block protection.
 - 50 characters recorded at once; respawn and remove on death; reset after removal; save and reload of project data.
-- A real client loads the **built JAR**, opens all six screens and presses their buttons with no rejected commands.
+- A real client loads the **built JAR**, opens every screen and tab and presses their buttons with no rejected commands.
 
 ### Other mods
 
@@ -134,7 +142,7 @@ Check these yourself before relying on them in a shoot:
 - Fights run by NPC behaviour include chance and will not repeat shot for shot. Record them if you need that.
 - Sitting, custom poses and custom animations are not included: emotes are vanilla-style head, arm,
   crouch and pose movements.
-- The timeline shows one row per recorded track, the first three groups, cues and camera cuts.
+- The timeline shows one row per recorded track, the first two groups, cues and camera cuts.
 
 ## Build
 

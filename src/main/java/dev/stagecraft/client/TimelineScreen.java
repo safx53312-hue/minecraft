@@ -172,7 +172,7 @@ final class TimelineScreen extends StageScreen {
         }
         if (x(cursor) >= LEFT && x(cursor) < width - 6) g.fill(x(cursor), top - 10, x(cursor) + 1, bottom, 0xFFFF3333);
         if (hover != null) g.drawString(font, font.plainSubstrByWidth(hover, width - 16), 8, height - 12, 0xFFCCFFCC);
-        else g.drawString(font, font.plainSubstrByWidth("Click ruler: scrub.  Drag clip: move.  Wheel: scroll.  Ctrl+wheel: zoom.  Shift+wheel: rows.", width - 16), 8, height - 12, DIM, false);
+        else g.drawString(font, font.plainSubstrByWidth("Ruler: scrub  |  Drag clip: move  |  Wheel: scroll  |  Ctrl+wheel: zoom", width - 16), 8, height - 12, DIM, false);
     }
     private void clipped(GuiGraphics g, int x1, int y1, int x2, int y2, int color) {
         int a = Math.max(LEFT, x1), b = Math.min(width - 6, Math.max(x2, x1 + 1));

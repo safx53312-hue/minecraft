@@ -24,10 +24,6 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew runSmoke --stacktrace 2>&1 | tee smoke.log
           grep -q 'SMOKE PASS' smoke.log
           if grep 'LAYOUT off screen' smoke.log; then exit 1; fi
-      - name: Print screenshots (temporary, for review)
-        if: always()
-        run: |
-          for f in build/smoke/screenshots/*.png; do n=$(basename "$f"); base64 -w 3000 "$f" | awk -v n="$n" '{print "SHOT " n " " NR " " $0}'; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

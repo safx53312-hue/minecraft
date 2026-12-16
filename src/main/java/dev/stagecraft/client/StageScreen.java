@@ -22,7 +22,7 @@ import net.minecraft.network.chat.Component;
  * Screens only show server data and send ordinary commands.
  */
 abstract class StageScreen extends Screen {
-    static final int BG = 0xF00D1016, PANEL = 0xFF161B24, LINE = 0xFF2B3342;
+    static final int BG = 0xFA0D1016, PANEL = 0xFF161B24, LINE = 0xFF2B3342;
     static final int TEXT = Widgets.TEXT, DIM = Widgets.DIM, ACCENT = Widgets.ACCENT, GOLD = 0xFFF2C14E, REC = 0xFFFF5555, GOOD = 0xFF58B368;
     static final int H = 16, ROW = 21;
     static final String[] NAV = {"Cast", "Groups", "Scene", "Cameras", "Timeline", "Settings"};
