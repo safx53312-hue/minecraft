@@ -29,13 +29,17 @@ public class SpecialtySMP implements ModInitializer {
 			LOGGER.info("Specialty SMP loaded. PvP grace remaining: {} ms", DataStore.graceRemainingMs);
 		});
 		ServerLifecycleEvents.SERVER_STOPPING.register(s -> {
+			for (net.minecraft.server.level.ServerPlayer p : s.getPlayerList().getPlayers()) Perks.restoreAll(p);
 			DataStore.save();
 		});
 		ServerLifecycleEvents.SERVER_STOPPED.register(s -> {
 			server = null;
 		});
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, s) -> Manager.onJoin(handler.getPlayer()));
-		ServerPlayConnectionEvents.DISCONNECT.register((handler, s) -> DataStore.save());
+		ServerPlayConnectionEvents.DISCONNECT.register((handler, s) -> {
+			Perks.restoreAll(handler.getPlayer());
+			DataStore.save();
+		});
 		ServerTickEvents.END_SERVER_TICK.register(s -> {
 			boolean wasInGrace = Manager.inGrace();
 			DataStore.tick();

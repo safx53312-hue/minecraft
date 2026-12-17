@@ -248,8 +248,9 @@ public final class Perks {
 			}
 		});
 
-		guard("crossbowFlame", () -> {
-			if (tickCount % 4 == 0) crossbowFlame(p, d);
+		// Real enchantments for Sword/Axe L4, Mace L1/L5, Cart L4 (leggings) and Cart L5 (Flame crossbow).
+		guard("enchantBoosts", () -> {
+			if (tickCount % 2 == 0) enchantBoosts(p, d);
 		});
 
 		guard("netherLock", () -> {
@@ -368,9 +369,8 @@ public final class Perks {
 	 * lit, exactly like a Flame bow). It is removed again when you put the crossbow away or lose the perk, and
 	 * only ever removed from crossbows this mod enchanted (marked in the item data).
 	 */
-	private static void crossbowFlame(ServerPlayer p, PlayerData d) {
+	private static void crossbowFlame(ServerPlayer p, PlayerData d, boolean perk) {
 		ServerLevel lvl = (ServerLevel) p.level();
-		boolean perk = d.has(Specialty.CART, 5);
 		Holder<Enchantment> flame = lvl.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.FLAME);
 		Inventory inv = p.getInventory();
 		ItemStack main = p.getMainHandItem();
@@ -386,9 +386,190 @@ public final class Perks {
 					CustomData.update(DataComponents.CUSTOM_DATA, st, tag -> tag.putBoolean(FLAME_MARK, true));
 				}
 			} else if (marked) {
-				EnchantmentHelper.updateEnchantments(st, m -> m.removeIf(h -> h.is(Enchantments.FLAME)));
-				CustomData.update(DataComponents.CUSTOM_DATA, st, tag -> tag.remove(FLAME_MARK));
+				unflame(st);
 			}
+		}
+	}
+
+	private static void unflame(ItemStack st) {
+		EnchantmentHelper.updateEnchantments(st, m -> m.removeIf(h -> h.is(Enchantments.FLAME)));
+		CustomData.update(DataComponents.CUSTOM_DATA, st, tag -> tag.remove(FLAME_MARK));
+		tidyCustomData(st);
+	}
+
+	/** Removes an empty custom_data component left behind after our marker keys were deleted. */
+	private static void tidyCustomData(ItemStack st) {
+		CustomData cd = st.get(DataComponents.CUSTOM_DATA);
+		if (cd != null && cd.isEmpty()) st.remove(DataComponents.CUSTOM_DATA);
+	}
+
+	// =============================================================== Enchantment perks (real enchantments)
+
+	/*
+	 * Sword/Axe L4 (+1 Sharpness, max VI), Mace L1 (+1 Density, max VI), Mace L5 (Density AND Breach together)
+	 * and Cart L4 (leggings Protection II + Blast Protection IV) work by really adding the enchantment to the item
+	 * you hold / wear, so vanilla applies it and you can see it in the tooltip. The level the item had before is
+	 * remembered in the item's custom data (keys "sse_<enchant>_<original level>") and put back as soon as the
+	 * item is not held/worn any more, a chest/anvil/etc. is open, you log out, die, or drop the item.
+	 */
+	private static final String BOOST_PREFIX = "sse_";
+	private static final String[] BOOST_NAMES = {"sharpness", "density", "breach", "protection", "blast_protection"};
+
+	private static int boostIndex(String n) {
+		for (int i = 0; i < BOOST_NAMES.length; i++) {
+			if (BOOST_NAMES[i].equals(n)) return i;
+		}
+		return -1;
+	}
+
+	private static ResourceKey<Enchantment> boostKey(String n) {
+		return switch (n) {
+			case "sharpness" -> Enchantments.SHARPNESS;
+			case "density" -> Enchantments.DENSITY;
+			case "breach" -> Enchantments.BREACH;
+			case "protection" -> Enchantments.PROTECTION;
+			default -> Enchantments.BLAST_PROTECTION;
+		};
+	}
+
+	private static int levelOf(ItemStack st, ResourceKey<Enchantment> key) {
+		for (Holder<Enchantment> h : st.getEnchantments().keySet()) {
+			if (h.is(key)) return st.getEnchantments().getLevel(h);
+		}
+		return 0;
+	}
+
+	private static void setLevel(ServerLevel lvl, ItemStack st, ResourceKey<Enchantment> key, int level) {
+		if (level <= 0) {
+			EnchantmentHelper.updateEnchantments(st, m -> m.removeIf(x -> x.is(key)));
+		} else {
+			Holder<Enchantment> h = lvl.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(key);
+			EnchantmentHelper.updateEnchantments(st, m -> m.set(h, level));
+		}
+	}
+
+	/** Original level recorded in the marker, or -1 if this enchantment is not currently boosted. */
+	private static int origOf(net.minecraft.nbt.CompoundTag tag, String name) {
+		for (int o = 0; o <= 10; o++) {
+			if (tag.contains(BOOST_PREFIX + name + "_" + o)) return o;
+		}
+		return -1;
+	}
+
+	/** Which enchantment levels this stack should carry right now (only the boosted ones). */
+	private static Map<String, Integer> wantedBoosts(PlayerData d, ItemStack st, boolean isMain, boolean isLegs,
+		java.util.function.ToIntFunction<String> base) {
+		Map<String, Integer> w = new HashMap<>();
+		if (isMain) {
+			if (st.is(ItemTags.SWORDS) && d.has(Specialty.SWORD, 4) || st.is(ItemTags.AXES) && d.has(Specialty.AXE, 4)) {
+				int b = base.applyAsInt("sharpness");
+				if (b < 6) w.put("sharpness", b + 1);
+			} else if (st.is(Items.MACE) && (d.has(Specialty.MACE, 1) || d.has(Specialty.MACE, 5))) {
+				int baseDens = base.applyAsInt("density");
+				int baseBreach = base.applyAsInt("breach");
+				int dens = baseDens;
+				int breach = baseBreach;
+				if (d.has(Specialty.MACE, 5)) {
+					// Mastered: the mace can carry both. Whichever one it lacks is added at a matching level.
+					if (dens > 0 && breach == 0) breach = Math.min(4, dens);
+					else if (breach > 0 && dens == 0) dens = Math.min(5, breach);
+				}
+				if (d.has(Specialty.MACE, 1)) dens = Math.min(6, dens + 1);
+				if (dens != baseDens) w.put("density", dens);
+				if (breach != baseBreach) w.put("breach", breach);
+			}
+		}
+		if (isLegs && d.has(Specialty.CART, 4)) {
+			if (base.applyAsInt("protection") < 2) w.put("protection", 2);
+			if (base.applyAsInt("blast_protection") < 4) w.put("blast_protection", 4);
+		}
+		return w;
+	}
+
+	private static void updateBoosts(ServerLevel lvl, ItemStack st, PlayerData d, boolean isMain, boolean isLegs, boolean enabled) {
+		CustomData cd = st.get(DataComponents.CUSTOM_DATA);
+		net.minecraft.nbt.CompoundTag tag = cd == null ? new net.minecraft.nbt.CompoundTag() : cd.copyTag();
+		int[] orig = new int[BOOST_NAMES.length];
+		boolean any = false;
+		for (int i = 0; i < orig.length; i++) {
+			orig[i] = origOf(tag, BOOST_NAMES[i]);
+			if (orig[i] >= 0) any = true;
+		}
+		boolean candidate = enabled && d != null && (isLegs || (isMain
+			&& (st.is(ItemTags.SWORDS) || st.is(ItemTags.AXES) || st.is(Items.MACE))));
+		if (!any && !candidate) return;
+
+		java.util.function.ToIntFunction<String> base = n -> {
+			int i = boostIndex(n);
+			return orig[i] >= 0 ? orig[i] : levelOf(st, boostKey(n));
+		};
+		Map<String, Integer> want = enabled && d != null ? wantedBoosts(d, st, isMain, isLegs, base) : Map.of();
+
+		for (int i = 0; i < BOOST_NAMES.length; i++) {
+			final String n = BOOST_NAMES[i];
+			final ResourceKey<Enchantment> key = boostKey(n);
+			Integer w = want.get(n);
+			if (w == null) {
+				if (orig[i] >= 0) { // no longer boosted: put the original level back
+					final int o = orig[i];
+					setLevel(lvl, st, key, o);
+					CustomData.update(DataComponents.CUSTOM_DATA, st, t -> t.remove(BOOST_PREFIX + n + "_" + o));
+				}
+			} else {
+				if (orig[i] < 0) { // first time: remember what the item had
+					final int o = levelOf(st, key);
+					CustomData.update(DataComponents.CUSTOM_DATA, st, t -> t.putBoolean(BOOST_PREFIX + n + "_" + o, true));
+				}
+				if (levelOf(st, key) != w) setLevel(lvl, st, key, w);
+			}
+		}
+		tidyCustomData(st);
+	}
+
+	private static void forEachStack(ServerPlayer p, java.util.function.Consumer<ItemStack> f) {
+		Set<ItemStack> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+		Inventory inv = p.getInventory();
+		for (int i = 0; i < inv.getContainerSize(); i++) {
+			ItemStack st = inv.getItem(i);
+			if (!st.isEmpty() && seen.add(st)) f.accept(st);
+		}
+		for (EquipmentSlot es : new EquipmentSlot[] {EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND, EquipmentSlot.HEAD,
+			EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
+			ItemStack st = p.getItemBySlot(es);
+			if (!st.isEmpty() && seen.add(st)) f.accept(st);
+		}
+	}
+
+	private static void enchantBoosts(ServerPlayer p, PlayerData d) {
+		ServerLevel lvl = (ServerLevel) p.level();
+		// With a chest / anvil / enchanting table open everything is shown (and can be used) un-boosted.
+		boolean enabled = p.containerMenu == p.inventoryMenu;
+		ItemStack main = p.getMainHandItem();
+		ItemStack legs = p.getItemBySlot(EquipmentSlot.LEGS);
+		forEachStack(p, st -> updateBoosts(lvl, st, d, st == main, st == legs, enabled));
+		crossbowFlame(p, d, enabled && d.has(Specialty.CART, 5));
+	}
+
+	/** Puts every temporary enchantment back to normal (logout, death, shutdown, kit saving). */
+	public static void restoreAll(ServerPlayer p) {
+		try {
+			ServerLevel lvl = (ServerLevel) p.level();
+			forEachStack(p, st -> {
+				updateBoosts(lvl, st, null, false, false, false);
+				if (st.is(Items.CROSSBOW) && st.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag().contains(FLAME_MARK)) unflame(st);
+			});
+		} catch (Throwable t) {
+			warnOnce("restoreAll", t);
+		}
+	}
+
+	/** For a loose item (dropped, or loaded from a chunk): removes any leftover temporary enchantment. */
+	public static void stripBoosts(ServerLevel lvl, ItemStack st) {
+		try {
+			updateBoosts(lvl, st, null, false, false, false);
+			if (st.is(Items.CROSSBOW) && st.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag().contains(FLAME_MARK)) unflame(st);
+		} catch (Throwable t) {
+			warnOnce("stripBoosts", t);
 		}
 	}
 
@@ -609,7 +790,7 @@ public final class Perks {
 				a *= mult / 1.5; // vanilla crits are x1.5
 			}
 			if (d.has(Specialty.SWORD, 1)) a += cfg.swordExtraHearts * 2.0;
-			if (d.has(Specialty.SWORD, 4)) a += sharpnessBonus(level, w, 6);
+			// Level 4 (+1 Sharpness) is a real enchantment on the held sword - see enchantBoosts().
 		}
 
 		if (w.is(ItemTags.AXES) && d.isActive(Specialty.AXE)) {
@@ -617,7 +798,7 @@ public final class Perks {
 			if (d.has(Specialty.AXE, 5)) disableSec = cfg.axeShieldDisableSecondsL5;
 			else if (d.has(Specialty.AXE, 2)) disableSec = cfg.axeShieldDisableSecondsL2;
 			if (d.has(Specialty.AXE, 3)) a += cfg.axeExtraHearts * 2.0;
-			if (d.has(Specialty.AXE, 4)) a += sharpnessBonus(level, w, 6);
+			// Level 4 (+1 Sharpness) is a real enchantment on the held axe - see enchantBoosts().
 			if (disableSec > 0) disableShield(level, victim, (int) (disableSec * 20), true);
 		}
 		// Shieldbreaker ultimate (works for any axe hit while armed, regardless of specialty level)
@@ -633,22 +814,10 @@ public final class Perks {
 		}
 
 		if (w.is(Items.MACE) && d.isActive(Specialty.MACE)) {
-			double fd = atk.fallDistance;
-			boolean smash = fd > 1.5 && !atk.isFallFlying();
-			if (smash) {
-				if (d.has(Specialty.MACE, 1)) {
-					int cur = enchLevel(level, w, Enchantments.DENSITY);
-					int add = Math.min(cur + 1, 6) - cur;
-					if (add > 0) a += cfg.densityPerBlockPerLevel * fd * add;
-				}
-				if (d.has(Specialty.MACE, 2)) a *= 1.0 + cfg.maceSmashBonus;
-			} else if (d.has(Specialty.MACE, 5) && enchLevel(level, w, Enchantments.BREACH) == 0) {
-				// Emulated Breach on normal hits (see README: vanilla blocks Density + Breach on one item).
-				double armor = victim.getArmorValue();
-				double tough = victim.getAttributeValue(Attributes.ARMOR_TOUGHNESS);
-				double reduced = armor * (1.0 - 0.15 * cfg.maceBreachEmulationLevel);
-				a *= armorFactor(reduced, tough, a) / armorFactor(armor, tough, a);
-			}
+			// Density (+1 at level 1) and Breach (together with Density at level 5) are real enchantments on the
+			// held mace - see enchantBoosts(). Only the smash bonus is handled here.
+			boolean smash = atk.fallDistance > 1.5 && !atk.isFallFlying();
+			if (smash && d.has(Specialty.MACE, 2)) a *= 1.0 + cfg.maceSmashBonus;
 		}
 
 		if (w.is(ItemTags.SPEARS) && d.has(Specialty.SPEAR, 3) && victim.isBlocking() && atk.getAttackStrengthScale(0.5f) >= 0.95f) {
@@ -678,14 +847,7 @@ public final class Perks {
 	private static float victimPerks(ServerPlayer v, ServerLevel level, DamageSource src, float amount) {
 		PlayerData d = Manager.get(v);
 		float a = amount;
-		if (d.has(Specialty.CART, 4)) {
-			ItemStack legs = v.getItemBySlot(EquipmentSlot.LEGS);
-			if (!legs.isEmpty()) {
-				double epf = Math.max(0, 2 - enchLevel(level, legs, Enchantments.PROTECTION));
-				if (src.is(DamageTypeTags.IS_EXPLOSION)) epf += Math.max(0, 4 - enchLevel(level, legs, Enchantments.BLAST_PROTECTION)) * 2.0;
-				if (epf > 0) a *= (float) (1.0 - Math.min(20.0, epf) / 25.0);
-			}
-		}
+		// Cart level 4 (leggings Protection II + Blast Protection IV) is a real enchantment - see enchantBoosts().
 		St s = state.get(v.getUUID());
 		if (s != null && s.swapChest != null && v.isFallFlying() && !src.is(DamageTypeTags.BYPASSES_ARMOR)) {
 			double halfArmor = 0.5 * stackAttribute(s.swapChest, true);

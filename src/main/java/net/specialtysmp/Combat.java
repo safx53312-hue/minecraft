@@ -92,6 +92,15 @@ public final class Combat {
 			}
 			return InteractionResult.PASS;
 		});
+		// Items that are dropped or loaded from the world never keep a temporary perk enchantment.
+		ServerEntityEvents.ENTITY_LOAD.register((entity, world) -> {
+			if (entity instanceof net.minecraft.world.entity.item.ItemEntity ie) Perks.stripBoosts(world, ie.getItem());
+		});
+		// Dying drops your items: put them back to normal first.
+		ServerLivingEntityEvents.ALLOW_DEATH.register((entity, source, amount) -> {
+			if (entity instanceof ServerPlayer sp) Perks.restoreAll(sp);
+			return true;
+		});
 		ServerEntityEvents.ENTITY_LOAD.register((entity, world) -> {
 			if (entity instanceof Projectile proj && proj.getOwner() instanceof ServerPlayer sp) {
 				lastShot.put(sp.getUUID(), Manager.now());

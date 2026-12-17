@@ -75,6 +75,7 @@ public final class Kits {
 
 	/** Saves every item in the admin's inventory (main, armor, offhand) as this specialty's kit. */
 	public static int setFromInventory(MinecraftServer server, ServerPlayer admin, Specialty s) {
+		Perks.restoreAll(admin); // never save a kit that carries temporary perk enchantments
 		var ops = server.registryAccess().createSerializationContext(JsonOps.INSTANCE);
 		List<JsonElement> out = new ArrayList<>();
 		Inventory inv = admin.getInventory();
