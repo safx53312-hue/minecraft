@@ -2,7 +2,7 @@ name: Build jar
 
 on:
   push:
-    branches: [main]
+    branches: [specialty-smp]
   workflow_dispatch:
 
 permissions:
