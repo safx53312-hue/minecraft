@@ -379,7 +379,7 @@ public final class Perks {
 			ItemStack st = inv.getItem(i);
 			if (!st.is(Items.CROSSBOW)) continue;
 			boolean held = st == main || st == off;
-			boolean marked = st.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).contains(FLAME_MARK);
+			boolean marked = st.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag().contains(FLAME_MARK);
 			if (perk && held) {
 				if (!marked && !hasEnchant(st, Enchantments.FLAME)) {
 					EnchantmentHelper.updateEnchantments(st, m -> m.set(flame, 1));
