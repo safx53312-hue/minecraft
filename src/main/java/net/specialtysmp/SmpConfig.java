@@ -15,8 +15,24 @@ import java.util.Map;
 
 /** All balance values. Edit config/specialtysmp.json and restart the server. */
 public class SmpConfig {
+	/**
+	 * Bumped when defaults change, so old saved values can be migrated once. Starts at 1 on purpose: an old
+	 * config file has no such entry, so Gson leaves it at 1 and load() upgrades the file to version 2.
+	 */
+	public int configVersion = 1;
+
 	// ---- general rules ----
+	/** Length of the PvP grace period (also changeable in game with /specialty grace set <minutes>). */
 	public int graceMinutes = 5;
+	/** Players cannot enter the Nether while the grace period is running. */
+	public boolean lockNetherDuringGrace = true;
+	/** After dealing or taking PvP damage you are "combat tagged" for this long. */
+	public int combatTagSeconds = 30;
+	/**
+	 * While combat tagged, players who do NOT have Elytra selected cannot glide (their elytra stops working).
+	 * Set to false to let everyone keep using elytra in combat.
+	 */
+	public boolean blockElytraForNonUsersInCombat = true;
 	public int killRepeatCooldownMinutes = 10;
 	public int switchLockSeconds = 15;
 	public int comboLockoutSeconds = 20;
@@ -88,7 +104,9 @@ public class SmpConfig {
 	/** Mace level 5: emulated Breach level for normal hits when the mace itself has none. */
 	public int maceBreachEmulationLevel = 4;
 	public int spearDashCooldownSeconds = 10;
-	public double spearDashSpeed = 1.5;
+	/** Blocks per tick pushed for spearDashTicks ticks (the dash then coasts). */
+	public double spearDashSpeed = 1.0;
+	public int spearDashTicks = 4;
 	public double spearDashDistanceBonusL4 = 0.25;
 	public double spearPierceFractionL3 = 0.25;
 	public double elytraSpeedL2 = 1.1;
@@ -98,8 +116,10 @@ public class SmpConfig {
 	public double elytraBaselineSpeed = 1.6;
 	/** 1.0 = tuned so the settled glide speed matches the multiplier. Raise to ramp up faster (can overshoot). */
 	public double elytraBoostStrength = 1.0;
-	public int elytraFireworkCapL1 = 8;
-	public int elytraFireworkCapL3 = 12;
+	/** While combat tagged, Elytra users can hold at most this many fireworks (Elytra level 0-2). */
+	public int elytraFireworkCapL1 = 16;
+	/** Same, for Elytra level 3 and up. */
+	public int elytraFireworkCapL3 = 24;
 	public boolean enforceElytraFireworkCap = true;
 
 	private static Map<String, List<String>> defaultKits() {
@@ -143,6 +163,27 @@ public class SmpConfig {
 			instance.ultimateCooldownSecondsByLevel = new int[] {360, 300, 240, 180, 120, 60};
 		}
 		if (instance.starterKits == null) instance.starterKits = defaultKits();
+		// One-time migration: older config files still hold the previous defaults.
+		if (instance.configVersion < 2) {
+			instance.elytraFireworkCapL1 = 16;
+			instance.elytraFireworkCapL3 = 24;
+			instance.spearDashSpeed = 1.0;
+			instance.configVersion = 2;
+			save();
+		}
+	}
+
+	/** Writes the current values back to config/specialtysmp.json. */
+	public static void save() {
+		Path file = FabricLoader.getInstance().getConfigDir().resolve("specialtysmp.json");
+		try {
+			Files.createDirectories(file.getParent());
+			try (Writer w = Files.newBufferedWriter(file)) {
+				GSON.toJson(instance, w);
+			}
+		} catch (Exception e) {
+			SpecialtySMP.LOGGER.error("Could not write specialtysmp.json", e);
+		}
 	}
 
 	public int cooldownSeconds(int level) {

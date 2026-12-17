@@ -33,6 +33,35 @@ public final class Manager {
 		return DataStore.graceRemainingMs > 0;
 	}
 
+	/** True for combatTagSeconds after dealing or taking PvP damage. */
+	public static boolean combatTagged(PlayerData d, long now) {
+		return now - d.lastPvpAt < SmpConfig.get().combatTagSeconds * 1000L;
+	}
+
+	// ------------------------------------------------------------ grace period
+
+	/** Starts (or restarts) the grace period for the given length and tells everyone. */
+	public static void startGrace(long ms) {
+		DataStore.graceRemainingMs = Math.max(0, ms);
+		DataStore.save();
+		broadcast(Component.literal("PvP grace period started: " + fmt(ms) + ". PvP, kill points, damaging ultimates"
+			+ (SmpConfig.get().lockNetherDuringGrace ? " and the Nether are" : " are") + " disabled until it ends.")
+			.withStyle(ChatFormatting.YELLOW));
+		if (SpecialtySMP.server != null) Perks.evictFromNether(SpecialtySMP.server);
+	}
+
+	/** Ends the grace period right now. */
+	public static void stopGrace() {
+		DataStore.graceRemainingMs = 0;
+		onGraceEnd();
+	}
+
+	/** Called once when the grace timer reaches zero (or an admin ends it). */
+	public static void onGraceEnd() {
+		DataStore.save();
+		broadcast(Component.literal("The PvP grace period is over - PvP is now enabled!").withStyle(ChatFormatting.RED));
+	}
+
 	public static long now() {
 		return System.currentTimeMillis();
 	}
@@ -52,6 +81,11 @@ public final class Manager {
 			giveKit(p, s);
 			p.sendSystemMessage(Component.literal("Welcome! You were assigned the " + s.display
 				+ " specialty (Level 1). Use /specialty to see your progress.").withStyle(ChatFormatting.GOLD));
+		}
+		if (inGrace()) {
+			p.sendSystemMessage(Component.literal("PvP grace period: " + fmt(DataStore.graceRemainingMs)
+				+ " left. PvP and kill points are disabled" + (SmpConfig.get().lockNetherDuringGrace ? ", and the Nether is closed." : "."))
+				.withStyle(ChatFormatting.YELLOW));
 		}
 		DataStore.save();
 	}
@@ -81,6 +115,10 @@ public final class Manager {
 				String text = now >= 5 ? who + " mastered " + s.display + "!" : who + " reached " + s.display + " Level " + now + "!";
 				if (admin) text += " (admin adjustment)";
 				broadcast(Component.literal(text).withStyle(now >= 5 ? ChatFormatting.LIGHT_PURPLE : ChatFormatting.GREEN));
+			}
+			if (now >= 5 && allMastered(d)) {
+				broadcast(Component.literal(who + " is now a GRANDMASTER - every specialty is mastered!")
+					.withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD));
 			}
 		} else {
 			if (admin) {
@@ -112,6 +150,14 @@ public final class Manager {
 			}
 		}
 		DataStore.save();
+	}
+
+	/** True when every specialty is Level 5 (Grandmaster). */
+	public static boolean allMastered(PlayerData d) {
+		for (Specialty s : Specialty.values()) {
+			if (d.level(s) < 5) return false;
+		}
+		return true;
 	}
 
 	private static void broadcast(Component c) {

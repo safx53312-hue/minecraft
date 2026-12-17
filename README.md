@@ -36,7 +36,9 @@ Clients do not need the mod.
 
     /specialty                              status: levels, selection, ultimate cooldowns
     /specialty select <style>               sword|axe|cart|mace|spear|elytra or 1-6
-    /specialty combine <s1> <s2>            both must be Level 5
+    /specialty combine <s1> <s2>            any two mastered (Level 5) specialties - no need to master all six
+    /specialty list [page]                  everyone's levels (online players in green, gold = mastered)
+    /specialty check <player>               one player's levels and selection
     /specialty split [style]                leave combo, keep one
     /specialty ultimate [style]             activate (specify the style when in a combo)
     /specialty add <player> <style> <n>     admin (permission level: game master)
@@ -52,7 +54,14 @@ Admin-only extras:
     /specialty kit <style> show      list what the kit contains
     /specialty kit <style> give [p]  give the kit to yourself or another player
     /specialty kit <style> reset     go back to the simple list in config/specialtysmp.json
-    /specialty grace [minutes|off]   show, set or end the PvP grace period (handy for testing)
+    /specialty grace                 (everyone) show the grace status
+    /specialty grace start [minutes] start a grace period now (default length from the config)
+    /specialty grace stop            end it immediately
+    /specialty grace set <minutes>   change the default grace length (saved to the config; 0 = no grace on a fresh world)
+
+During grace: players cannot hit each other, no kill points, no damaging ultimates, and (with
+`lockNetherDuringGrace`, on by default) nobody can enter the Nether; players already there are sent back.
+When it ends, everyone gets a chat announcement.
 
 Custom kits are stored in `config/specialtysmp-kits.json`.
 
@@ -63,13 +72,15 @@ Custom kits are stored in `config/specialtysmp-kits.json`.
 - Ultimate cooldowns use your level table (360/300/240/180/120/60 s). Your perk text gives the same numbers for levels 1-5.
 - Dive Bomb breaks blocks and creates fire, as you asked; this overrides the earlier "ultimates must not damage blocks" rule for that one ultimate only. Radius is charged-creeper size (power 6) and is configurable.
 - Cart perk "stack TNT minecarts to 2": implemented by giving the stacks in your inventory a per-stack max size of 2 while the perk is active.
-- Cart L5 "Flame crossbow": arrows from a held crossbow are ignited, rather than adding a Flame enchantment to the item.
+- Cart L5 "Flame crossbow": the crossbow you hold really gets the Flame enchantment (shown on the item), and arrows are also ignited as a backup. It is removed again when you put it away or lose the perk.
 - Cart attribution (who exploded a minecart) is best effort: flint and steel / punching is tracked exactly; burning-arrow explosions credit the most recent shooter nearby.
 - Mace L5 (Density + Breach together) cannot be done per player, because enchantment exclusivity is data-driven and global.
   Closest option implemented: on normal hits with a mace that has no Breach, Breach (level in config, default 4) is emulated.
 - Elytra L5 armored glide: the server swaps your chestplate with an elytra from your inventory when you press jump midair, and swaps back on landing. While gliding you receive half the chestplate's armor.
 - Elytra speed multipliers are approximations (slightly reduced air drag). Tune with `elytraSpeedL2-L4`.
-- Elytra firework cap: while combat tagged, fireworks above the cap are dropped with a long pickup delay and you cannot restock. Disable with `enforceElytraFireworkCap`.
+- Combat tag: 30 s after dealing or taking PvP damage (`combatTagSeconds`). While tagged, players with Elytra selected (any level) can hold at most 16 fireworks (24 at Elytra level 3+); extra fireworks are dropped with a pickup delay and you cannot restock. Disable with `enforceElytraFireworkCap`.
+- **Please check this rule:** you wrote that during combat "non elytra users can use elytra". I read it as "can't": while combat tagged, players who do not have Elytra selected cannot glide. If you meant the opposite, set `blockElytraForNonUsersInCombat` to `false` in the config.
+- Spear left-click: the spear's jab is a separate packet in 1.21.11, which is now also detected, so crouch + left-click works with spears (crouch + right-click still works too). The level 1 double-jump dash now pushes for several ticks and, with a Lunge spear at level 2, follows your aim up or down.
 - Spear ultimate is now **Explosion Dash**: a blast at your feet launches you forward, you hit everything you touch (4 hearts, Slowness III 20 s), and a second explosion at the end of the dash hits everyone nearby. Explosions never break blocks. Tune `lancer*` in the config.
 - Blade Flurry hits everyone in a cone; the "spin" is shown with sweep particles (the camera cannot be rotated smoothly from the server).
 - Crouch + left-click is ignored when aiming at a block with no creature in front of you, so chopping or mining with a weapon does not waste ultimates. `/specialty ultimate` always works.

@@ -37,7 +37,9 @@ public class SpecialtySMP implements ModInitializer {
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, s) -> Manager.onJoin(handler.getPlayer()));
 		ServerPlayConnectionEvents.DISCONNECT.register((handler, s) -> DataStore.save());
 		ServerTickEvents.END_SERVER_TICK.register(s -> {
+			boolean wasInGrace = Manager.inGrace();
 			DataStore.tick();
+			if (wasInGrace && !Manager.inGrace()) Manager.onGraceEnd();
 			Scheduler.tick();
 			Perks.tick(s);
 		});

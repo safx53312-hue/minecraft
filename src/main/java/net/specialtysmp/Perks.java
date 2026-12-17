@@ -1,6 +1,7 @@
 package net.specialtysmp;
 
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -28,7 +29,9 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
@@ -53,6 +56,9 @@ public final class Perks {
 		ItemStack swapChest = null;
 		int fwAllowed = -1;
 		long lastMsgMs;
+		long lastNoticeMs;
+		/** Last place this player stood in the Overworld (used to send them back out of the Nether). */
+		Vec3 lastOverworld;
 	}
 
 	private static final Map<UUID, St> state = new HashMap<>();
@@ -90,7 +96,40 @@ public final class Perks {
 	}
 
 	private static boolean combatTagged(PlayerData d, long now) {
-		return now - d.lastPvpAt < SmpConfig.get().switchLockSeconds * 1000L;
+		return Manager.combatTagged(d, now);
+	}
+
+	/** Action-bar message to a player, at most once per 1.5 seconds. */
+	public static void notice(ServerPlayer p, String text) {
+		St s = st(p);
+		long now = Manager.now();
+		if (now - s.lastNoticeMs < 1500) return;
+		s.lastNoticeMs = now;
+		p.sendSystemMessage(Component.literal(text).withStyle(ChatFormatting.RED), true);
+	}
+
+	// =============================================================== Nether lock (grace period)
+
+	/** Sends a player standing in the Nether back to the Overworld. */
+	private static void sendToOverworld(MinecraftServer server, ServerPlayer p) {
+		ServerLevel ow = server.overworld();
+		St s = st(p);
+		Vec3 to = s.lastOverworld;
+		if (to == null) {
+			int y = ow.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, 0, 0);
+			to = new Vec3(0.5, y, 0.5);
+		}
+		p.teleportTo(ow, to.x, to.y, to.z, Set.of(), p.getYRot(), p.getXRot(), true);
+		p.sendSystemMessage(Component.literal("The Nether is closed during the PvP grace period - you were sent back to the Overworld.")
+			.withStyle(ChatFormatting.YELLOW));
+	}
+
+	/** Called when grace starts: moves everyone who is currently in the Nether out of it. */
+	public static void evictFromNether(MinecraftServer server) {
+		if (!SmpConfig.get().lockNetherDuringGrace) return;
+		for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+			if (p.level().dimension() == Level.NETHER) guard("netherEvict", () -> sendToOverworld(server, p));
+		}
 	}
 
 	private static void tickPlayer(ServerPlayer p, long now) {
@@ -195,8 +234,32 @@ public final class Perks {
 			if (s.swapChest != null && (p.onGround() || p.isInWater() || s.noGlideTicks >= 10)) swapBack(p, s);
 		});
 
+		// Elytra users (any level) are limited to 16 / 24 fireworks while combat tagged.
 		guard("elytraFireworks", () -> {
-			if (cfg.enforceElytraFireworkCap && d.has(Specialty.ELYTRA, 1) && tickCount % 5 == 0) fireworkCap(p, d, s, now);
+			if (cfg.enforceElytraFireworkCap && d.isActive(Specialty.ELYTRA) && tickCount % 5 == 0) fireworkCap(p, d, s, now);
+			else if (!d.isActive(Specialty.ELYTRA)) s.fwAllowed = -1;
+		});
+
+		// While combat tagged, players who do not have Elytra selected cannot glide.
+		guard("elytraCombatLock", () -> {
+			if (cfg.blockElytraForNonUsersInCombat && p.isFallFlying() && !d.isActive(Specialty.ELYTRA) && combatTagged(d, now)) {
+				p.stopFallFlying();
+				notice(p, "Elytra is disabled in combat unless you have the Elytra specialty selected.");
+			}
+		});
+
+		guard("crossbowFlame", () -> {
+			if (tickCount % 4 == 0) crossbowFlame(p, d);
+		});
+
+		guard("netherLock", () -> {
+			if (p.level().dimension() == Level.NETHER) {
+				if (cfg.lockNetherDuringGrace && Manager.inGrace() && tickCount % 10 == 0 && SpecialtySMP.server != null) {
+					sendToOverworld(SpecialtySMP.server, p);
+				}
+			} else if (p.level().dimension() == Level.OVERWORLD) {
+				s.lastOverworld = p.position();
+			}
 		});
 
 		guard("diveBomb", () -> {
@@ -260,7 +323,8 @@ public final class Perks {
 		SmpConfig cfg = SmpConfig.get();
 		ServerLevel lvl = (ServerLevel) p.level();
 		Vec3 look = p.getLookAngle();
-		boolean aimed = d.has(Specialty.SPEAR, 2) && enchLevel(lvl, spear, Enchantments.LUNGE) > 0;
+		// Level 2: with a Lunge spear the dash follows where you look, including straight up or down.
+		boolean aimed = d.has(Specialty.SPEAR, 2) && hasEnchant(spear, Enchantments.LUNGE);
 		Vec3 dir;
 		if (aimed) {
 			dir = look.normalize();
@@ -271,7 +335,61 @@ public final class Perks {
 		double speed = cfg.spearDashSpeed * (d.has(Specialty.SPEAR, 4) ? 1.0 + cfg.spearDashDistanceBonusL4 : 1.0);
 		Vec3 v = dir.scale(speed);
 		if (!aimed && p.onGround()) v = v.add(0, 0.1, 0);
-		Ultimates.push(p, v);
+		else if (aimed && p.onGround() && v.y > -0.1) v = v.add(0, 0.15, 0); // lift off the ground so friction doesn't eat the dash
+		// Push for a few ticks in a row: a single push is easily cancelled by the client, especially vertically.
+		final Vec3 fv = v;
+		final int ticks = Math.max(1, cfg.spearDashTicks);
+		int[] n = {0};
+		Ultimates.push(p, fv);
+		Scheduler.add(() -> {
+			if (p.isRemoved() || !p.isAlive() || p.isFallFlying()) return true;
+			if (++n[0] >= ticks) return true;
+			Ultimates.push(p, fv);
+			return false;
+		});
+		lvl.playSound(null, p.getX(), p.getY(), p.getZ(), net.minecraft.sounds.SoundEvents.PLAYER_ATTACK_KNOCKBACK,
+			net.minecraft.sounds.SoundSource.PLAYERS, 1.0f, 1.2f);
+	}
+
+	/** True if the stack carries this enchantment (read straight from the item, no registry lookups). */
+	private static boolean hasEnchant(ItemStack st, ResourceKey<Enchantment> key) {
+		for (Holder<Enchantment> h : st.getEnchantments().keySet()) {
+			if (h.is(key)) return true;
+		}
+		return false;
+	}
+
+	// =============================================================== Cart L5: Flame crossbow
+
+	private static final String FLAME_MARK = "specialtysmp_flame";
+
+	/**
+	 * Cart level 5: the crossbow you are holding really carries the Flame enchantment (so every arrow it fires is
+	 * lit, exactly like a Flame bow). It is removed again when you put the crossbow away or lose the perk, and
+	 * only ever removed from crossbows this mod enchanted (marked in the item data).
+	 */
+	private static void crossbowFlame(ServerPlayer p, PlayerData d) {
+		ServerLevel lvl = (ServerLevel) p.level();
+		boolean perk = d.has(Specialty.CART, 5);
+		Holder<Enchantment> flame = lvl.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.FLAME);
+		Inventory inv = p.getInventory();
+		ItemStack main = p.getMainHandItem();
+		ItemStack off = p.getOffhandItem();
+		for (int i = 0; i < inv.getContainerSize(); i++) {
+			ItemStack st = inv.getItem(i);
+			if (!st.is(Items.CROSSBOW)) continue;
+			boolean held = st == main || st == off;
+			boolean marked = st.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).contains(FLAME_MARK);
+			if (perk && held) {
+				if (!marked && !hasEnchant(st, Enchantments.FLAME)) {
+					EnchantmentHelper.updateEnchantments(st, m -> m.set(flame, 1));
+					CustomData.update(DataComponents.CUSTOM_DATA, st, tag -> tag.putBoolean(FLAME_MARK, true));
+				}
+			} else if (marked) {
+				EnchantmentHelper.updateEnchantments(st, m -> m.removeIf(h -> h.is(Enchantments.FLAME)));
+				CustomData.update(DataComponents.CUSTOM_DATA, st, tag -> tag.remove(FLAME_MARK));
+			}
+		}
 	}
 
 	// =============================================================== Elytra helpers
@@ -334,7 +452,8 @@ public final class Perks {
 			s.fwAllowed = -1;
 			return;
 		}
-		int cap = d.has(Specialty.ELYTRA, 3) ? cfg.elytraFireworkCapL3 : cfg.elytraFireworkCapL1;
+		// Level 3+ may hold 24, everyone else who uses Elytra 16 (the numbers are in the config).
+		int cap = d.level(Specialty.ELYTRA) >= 3 ? cfg.elytraFireworkCapL3 : cfg.elytraFireworkCapL1;
 		int count = countFireworks(p);
 		if (s.fwAllowed < 0) s.fwAllowed = Math.min(count, cap);
 		if (count > s.fwAllowed) {
@@ -346,7 +465,7 @@ public final class Perks {
 				int take = Math.min(excess, st.getCount());
 				ItemStack dropped = st.split(take);
 				ItemEntity ie = p.drop(dropped, false);
-				if (ie != null) ie.setPickUpDelay(600);
+				if (ie != null) ie.setPickUpDelay(SmpConfig.get().combatTagSeconds * 20);
 				excess -= take;
 			}
 			p.sendSystemMessage(Component.literal("Combat tag: you can only carry " + s.fwAllowed + " fireworks in combat.")
@@ -630,8 +749,9 @@ public final class Perks {
 				bar.append(Component.literal(Manager.fmt(lock)).withStyle(ChatFormatting.GOLD));
 			}
 		}
-		if (d.isActive(Specialty.ELYTRA) && combatTagged(d, now)) {
-			bar.append(Component.literal("  |  COMBAT TAG").withStyle(ChatFormatting.DARK_RED));
+		if (combatTagged(d, now)) {
+			long left = d.lastPvpAt + SmpConfig.get().combatTagSeconds * 1000L - now;
+			bar.append(Component.literal("  |  COMBAT TAG " + Manager.fmt(left)).withStyle(ChatFormatting.DARK_RED));
 		}
 		if (Manager.inGrace()) {
 			bar.append(Component.literal("  |  Grace: " + Manager.fmt(DataStore.graceRemainingMs)).withStyle(ChatFormatting.YELLOW));

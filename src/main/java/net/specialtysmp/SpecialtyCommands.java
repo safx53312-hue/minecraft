@@ -63,11 +63,32 @@ public final class SpecialtyCommands {
 					.then(Commands.literal("give")
 						.executes(ctx -> kitGive(ctx, false))
 						.then(Commands.argument("player", EntityArgument.player()).executes(ctx -> kitGive(ctx, true))))))
+			.then(Commands.literal("list")
+				.executes(ctx -> list(ctx, 1))
+				.then(Commands.argument("page", IntegerArgumentType.integer(1))
+					.executes(ctx -> list(ctx, IntegerArgumentType.getInteger(ctx, "page")))))
+			.then(Commands.literal("check")
+				.then(Commands.argument("player", StringArgumentType.word())
+					.suggests((c, b) -> SharedSuggestionProvider.suggest(knownNames(), b))
+					.executes(ctx -> check(ctx))))
 			.then(Commands.literal("grace")
-				.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
-				.executes(ctx -> grace(ctx, null))
-				.then(Commands.literal("off").executes(ctx -> grace(ctx, 0)))
-				.then(Commands.argument("minutes", IntegerArgumentType.integer(1, 1440)).executes(ctx -> grace(ctx, IntegerArgumentType.getInteger(ctx, "minutes")))))
+				// Anyone can see the status; the sub-commands below are admin only.
+				.executes(ctx -> graceStatus(ctx))
+				.then(Commands.literal("start")
+					.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+					.executes(ctx -> graceStart(ctx, null))
+					.then(Commands.argument("minutes", IntegerArgumentType.integer(1, 1440))
+						.executes(ctx -> graceStart(ctx, IntegerArgumentType.getInteger(ctx, "minutes")))))
+				.then(Commands.literal("stop")
+					.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+					.executes(ctx -> graceStop(ctx)))
+				.then(Commands.literal("off")
+					.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+					.executes(ctx -> graceStop(ctx)))
+				.then(Commands.literal("set")
+					.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+					.then(Commands.argument("minutes", IntegerArgumentType.integer(0, 1440))
+						.executes(ctx -> graceSet(ctx)))))
 			.then(Commands.literal("remove")
 				.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
 				.then(Commands.argument("player", EntityArgument.player())
@@ -268,21 +289,115 @@ public final class SpecialtyCommands {
 		return 1;
 	}
 
-	private static int grace(CommandContext<CommandSourceStack> ctx, Integer minutes) {
-		if (minutes == null) {
-			ok(ctx, Component.literal(Manager.inGrace() ? "PvP grace period: " + Manager.fmt(DataStore.graceRemainingMs) + " left"
-				: "PvP grace period is over.").withStyle(ChatFormatting.YELLOW));
-			return 1;
-		}
-		DataStore.graceRemainingMs = minutes * 60_000L;
-		DataStore.save();
-		broadcastPlain(minutes == 0 ? "PvP grace period ended - PvP is now enabled!" : "PvP grace period set to " + minutes + " minutes.");
+	// ------------------------------------------------------------ grace period
+
+	private static int graceStatus(CommandContext<CommandSourceStack> ctx) {
+		SmpConfig cfg = SmpConfig.get();
+		ok(ctx, Component.literal(Manager.inGrace() ? "PvP grace period: " + Manager.fmt(DataStore.graceRemainingMs) + " left."
+			: "The PvP grace period is not running.").withStyle(ChatFormatting.YELLOW));
+		ok(ctx, Component.literal("Default grace length: " + cfg.graceMinutes + " min. Admins: /specialty grace start [minutes], stop, set <minutes>.")
+			.withStyle(ChatFormatting.GRAY));
 		return 1;
 	}
 
-	private static void broadcastPlain(String text) {
-		if (SpecialtySMP.server != null) {
-			SpecialtySMP.server.getPlayerList().broadcastSystemMessage(Component.literal(text).withStyle(ChatFormatting.YELLOW), false);
+	private static int graceStart(CommandContext<CommandSourceStack> ctx, Integer minutes) {
+		int m = minutes != null ? minutes : SmpConfig.get().graceMinutes;
+		if (m <= 0) {
+			fail(ctx, "The default grace length is 0 minutes - use /specialty grace start <minutes>.");
+			return 0;
 		}
+		Manager.startGrace(m * 60_000L);
+		return 1;
+	}
+
+	private static int graceStop(CommandContext<CommandSourceStack> ctx) {
+		if (!Manager.inGrace()) {
+			fail(ctx, "The grace period is not running.");
+			return 0;
+		}
+		Manager.stopGrace();
+		return 1;
+	}
+
+	private static int graceSet(CommandContext<CommandSourceStack> ctx) {
+		int m = IntegerArgumentType.getInteger(ctx, "minutes");
+		SmpConfig.get().graceMinutes = m;
+		SmpConfig.save();
+		ok(ctx, Component.literal("Default grace length is now " + m + " minutes (saved to config). Use /specialty grace start to begin one.")
+			.withStyle(ChatFormatting.GREEN));
+		return 1;
+	}
+
+	// ------------------------------------------------------------ everyone's levels
+
+	private static java.util.List<String> knownNames() {
+		java.util.List<String> names = new java.util.ArrayList<>();
+		for (PlayerData d : DataStore.players.values()) {
+			if (d.initialized && d.name != null && !d.name.isEmpty()) names.add(d.name);
+		}
+		return names;
+	}
+
+	private static int total(PlayerData d) {
+		int t = 0;
+		for (int l : d.levels) t += l;
+		return t;
+	}
+
+	private static Component levelsLine(PlayerData d, boolean online, String prefix) {
+		net.minecraft.network.chat.MutableComponent c = Component.literal(prefix).withStyle(ChatFormatting.GRAY);
+		c.append(Component.literal(d.name).withStyle(online ? ChatFormatting.GREEN : ChatFormatting.WHITE));
+		c.append(Component.literal("  "));
+		for (Specialty s : Specialty.values()) {
+			int lvl = d.level(s);
+			ChatFormatting col = lvl >= 5 ? ChatFormatting.GOLD : lvl > 0 ? ChatFormatting.GREEN : ChatFormatting.DARK_GRAY;
+			c.append(Component.literal(s.display.substring(0, 2) + lvl + " ").withStyle(col));
+		}
+		c.append(Component.literal("(" + total(d) + ")").withStyle(ChatFormatting.GRAY));
+		if (Manager.allMastered(d)) c.append(Component.literal(" GRANDMASTER").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD));
+		return c;
+	}
+
+	private static int list(CommandContext<CommandSourceStack> ctx, int page) {
+		java.util.List<java.util.Map.Entry<java.util.UUID, PlayerData>> all = new java.util.ArrayList<>();
+		for (java.util.Map.Entry<java.util.UUID, PlayerData> e : DataStore.players.entrySet()) {
+			PlayerData d = e.getValue();
+			if (d.initialized && d.name != null && !d.name.isEmpty()) all.add(e);
+		}
+		all.sort((a, b) -> {
+			int c = Integer.compare(total(b.getValue()), total(a.getValue()));
+			return c != 0 ? c : a.getValue().name.compareToIgnoreCase(b.getValue().name);
+		});
+		int per = 8;
+		int pages = Math.max(1, (all.size() + per - 1) / per);
+		int pg = Math.max(1, Math.min(page, pages));
+		ok(ctx, Component.literal("=== Specialty levels (page " + pg + "/" + pages + ", " + all.size() + " players) ===").withStyle(ChatFormatting.GOLD));
+		ok(ctx, Component.literal("Sw Sword  Ax Axe  Ca Cart  Ma Mace  Sp Spear  El Elytra   (gold = mastered)").withStyle(ChatFormatting.DARK_GRAY));
+		for (int i = (pg - 1) * per; i < Math.min(all.size(), pg * per); i++) {
+			java.util.Map.Entry<java.util.UUID, PlayerData> e = all.get(i);
+			boolean online = ctx.getSource().getServer().getPlayerList().getPlayer(e.getKey()) != null;
+			ok(ctx, levelsLine(e.getValue(), online, (i + 1) + ". "));
+		}
+		if (pg < pages) ok(ctx, Component.literal("/specialty list " + (pg + 1) + " for the next page").withStyle(ChatFormatting.GRAY));
+		return 1;
+	}
+
+	private static int check(CommandContext<CommandSourceStack> ctx) {
+		String name = StringArgumentType.getString(ctx, "player");
+		for (PlayerData d : DataStore.players.values()) {
+			if (d.initialized && d.name != null && d.name.equalsIgnoreCase(name)) {
+				ok(ctx, levelsLine(d, false, ""));
+				if (d.isCombo()) {
+					ok(ctx, Component.literal("Combo: " + Specialty.parse(d.comboA).display + " + " + Specialty.parse(d.comboB).display)
+						.withStyle(ChatFormatting.LIGHT_PURPLE));
+				} else {
+					Specialty sel = Specialty.parse(d.selected);
+					ok(ctx, Component.literal("Selected: " + (sel == null ? "none" : sel.display)).withStyle(ChatFormatting.LIGHT_PURPLE));
+				}
+				return 1;
+			}
+		}
+		fail(ctx, "No saved specialty data for '" + name + "'.");
+		return 0;
 	}
 }

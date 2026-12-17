@@ -82,6 +82,11 @@ public final class Combat {
 			return InteractionResult.PASS;
 		});
 		AttackEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
+			// Grace period: players cannot hit each other at all (no hit, no knockback).
+			if (Manager.inGrace() && entity instanceof ServerPlayer && player instanceof ServerPlayer sp0 && entity != player) {
+				Perks.notice(sp0, "PvP is disabled during the grace period (" + Manager.fmt(DataStore.graceRemainingMs) + " left).");
+				return InteractionResult.FAIL;
+			}
 			if (entity.getType() == EntityType.TNT_MINECART && player instanceof ServerPlayer sp) {
 				cartCause.put(entity.getUUID(), sp.getUUID());
 			}
