@@ -50,7 +50,7 @@ public final class Ultimates {
 
 	public static void push(Entity e, Vec3 v) {
 		e.setDeltaMovement(v);
-		e.hasImpulse = true;
+		e.markHurt();
 		if (e instanceof ServerPlayer sp) sp.connection.send(new ClientboundSetEntityMotionPacket(sp));
 	}
 
