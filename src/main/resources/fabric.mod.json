@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "specialtysmp",
+  "version": "${version}",
+  "name": "Specialty SMP",
+  "description": "Six fighting specialties with levels, ultimates, combos and perks for a PvP SMP.",
+  "authors": ["Specialty SMP"],
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["net.specialtysmp.SpecialtySMP"]
+  },
+  "mixins": ["specialtysmp.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.18.1",
+    "minecraft": "~1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}

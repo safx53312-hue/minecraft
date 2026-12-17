@@ -1,0 +1,13 @@
+{
+  "required": false,
+  "package": "net.specialtysmp.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "LivingEntityMixin",
+    "LivingEntityAccessor",
+    "ServerGamePacketListenerImplMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}
