@@ -8,10 +8,10 @@ could not reach maven.fabricmc.net, so no jar exists yet and nothing has been te
 
 ## Build
 
-Requirements: JDK 21, Gradle 8.14+ (or let IntelliJ import the project), internet access.
+Requirements: JDK 21, Gradle 9.2+ (or let IntelliJ import the project), internet access.
 
     cd specialty-smp
-    gradle wrapper --gradle-version 8.14.3     # once, creates ./gradlew
+    gradle wrapper --gradle-version 9.2.0     # once, creates ./gradlew
     ./gradlew build                            # Windows: gradlew.bat build
 
 The jar appears in `build/libs/specialty-smp-1.0.0.jar` (not the `-sources` jar).
