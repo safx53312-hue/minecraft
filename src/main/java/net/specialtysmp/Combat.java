@@ -51,6 +51,8 @@ public final class Combat {
 			if (entity instanceof ServerPlayer v && Ultimates.damageImmune(v, source)) return false;
 			ServerPlayer atk = attackerOf(source);
 			if (atk != null && entity instanceof ServerPlayer v2 && atk != v2 && Manager.inGrace()) return false;
+			// Any PvP hit that is about to land (melee, spear jab, projectile, ultimate) starts the combat tag.
+			if (atk != null && entity instanceof ServerPlayer v3 && atk != v3) tagBoth(atk, v3);
 			return true;
 		});
 
