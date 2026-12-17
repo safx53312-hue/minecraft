@@ -2,7 +2,7 @@ name: Build jar
 
 on:
   push:
-    branches: [specialty-smp]
+    branches: [specialty-smp-v2]
   workflow_dispatch:
 
 permissions:
@@ -35,7 +35,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete latest --yes --cleanup-tag || true
-          gh release create latest build/libs/specialty-smp-1.0.0.jar \
+          gh release delete specialty-smp-v2-latest --yes --cleanup-tag || true
+          gh release create specialty-smp-v2-latest build/libs/specialty-smp-1.0.0.jar \
+            --target "${{ github.sha }}" \
             --title "Latest build" \
             --notes "Automatically built jar for Fabric 1.21.11. Requires Fabric API 0.141.3+1.21.11."
