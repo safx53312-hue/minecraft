@@ -3,8 +3,7 @@
 Six specialties (Sword, Axe, Cart, Mace, Spear, Elytra) with levels 0-5, ultimates, perks,
 combos, kill credit, grace period and a cooldown action bar. Trident and bow are not included.
 
-**Status: source only. It has NOT been compiled or run.** The build environment this was written in
-could not reach maven.fabricmc.net, so no jar exists yet and nothing has been tested in game.
+**Status:** compiles and builds on GitHub Actions (branch `specialty-smp-v2`; the jar is published under the release tag `specialty-smp-v2-latest`). It has not been tested in a live game yet, so please report anything that misbehaves.
 
 ## Build
 
