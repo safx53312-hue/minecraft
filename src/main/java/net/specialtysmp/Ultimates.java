@@ -50,7 +50,7 @@ public final class Ultimates {
 
 	public static void push(Entity e, Vec3 v) {
 		e.setDeltaMovement(v);
-		e.markHurt();
+		e.push(0.0, 0.0, 0.0); // flags the entity so its new velocity is synced
 		if (e instanceof ServerPlayer sp) sp.connection.send(new ClientboundSetEntityMotionPacket(sp));
 	}
 
