@@ -87,6 +87,11 @@ public final class Combat {
 				Perks.notice(sp0, "PvP is disabled during the grace period (" + Manager.fmt(DataStore.graceRemainingMs) + " left).");
 				return InteractionResult.FAIL;
 			}
+			// Melee: tag both players the moment a swing is aimed at another player, even if the hit is then
+			// blocked by a shield, absorbed, or ignored because of hit-invulnerability frames.
+			if (entity instanceof ServerPlayer meleeVictim && player instanceof ServerPlayer meleeAttacker && meleeVictim != meleeAttacker) {
+				tagBoth(meleeAttacker, meleeVictim);
+			}
 			if (entity.getType() == EntityType.TNT_MINECART && player instanceof ServerPlayer sp) {
 				cartCause.put(entity.getUUID(), sp.getUUID());
 			}
@@ -121,6 +126,13 @@ public final class Combat {
 			}
 			return InteractionResult.PASS;
 		});
+	}
+
+	/** Marks two players as "in PvP" now: starts the combat tag and the 15 s specialty-switch lock for both. */
+	private static void tagBoth(ServerPlayer a, ServerPlayer b) {
+		long now = Manager.now();
+		Manager.get(a).lastPvpAt = now;
+		Manager.get(b).lastPvpAt = now;
 	}
 
 	/** The player responsible for a damage source (melee, projectile, ultimate or TNT minecart). */
