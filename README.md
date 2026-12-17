@@ -42,8 +42,19 @@ Clients do not need the mod.
     /specialty add <player> <style> <n>     admin (permission level: game master)
     /specialty remove <player> <style> <n>  admin
 
-Ultimates by gesture: crouch + left-click while holding the weapon (TNT minecart item for Cart),
-or crouch while airborne for Elytra (aim at a player).
+Ultimates by gesture: crouch + left-click while holding the weapon (TNT minecart item for Cart).
+Spear: crouch + left-click OR crouch + right-click while holding a spear.
+Elytra: crouch while airborne. Aim at a player, or at the ground/a block if nobody is in your sights.
+
+Admin-only extras:
+
+    /specialty kit <style> set       save YOUR current inventory (enchantments kept) as that specialty's starter kit
+    /specialty kit <style> show      list what the kit contains
+    /specialty kit <style> give [p]  give the kit to yourself or another player
+    /specialty kit <style> reset     go back to the simple list in config/specialtysmp.json
+    /specialty grace [minutes|off]   show, set or end the PvP grace period (handy for testing)
+
+Custom kits are stored in `config/specialtysmp-kits.json`.
 
 ## Design decisions and limits you should know about
 
@@ -59,6 +70,7 @@ or crouch while airborne for Elytra (aim at a player).
 - Elytra L5 armored glide: the server swaps your chestplate with an elytra from your inventory when you press jump midair, and swaps back on landing. While gliding you receive half the chestplate's armor.
 - Elytra speed multipliers are approximations (slightly reduced air drag). Tune with `elytraSpeedL2-L4`.
 - Elytra firework cap: while combat tagged, fireworks above the cap are dropped with a long pickup delay and you cannot restock. Disable with `enforceElytraFireworkCap`.
+- Spear ultimate is now **Explosion Dash**: a blast at your feet launches you forward, you hit everything you touch (4 hearts, Slowness III 20 s), and a second explosion at the end of the dash hits everyone nearby. Explosions never break blocks. Tune `lancer*` in the config.
 - Blade Flurry hits everyone in a cone; the "spin" is shown with sweep particles (the camera cannot be rotated smoothly from the server).
 - Crouch + left-click is ignored when aiming at a block with no creature in front of you, so chopping or mining with a weapon does not waste ultimates. `/specialty ultimate` always works.
 - Kill credit: Elytra within 15 s overrides the final hit's style. Arrow kills have no style and award nothing.

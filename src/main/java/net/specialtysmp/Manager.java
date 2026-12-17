@@ -1,12 +1,9 @@
 package net.specialtysmp;
 
 import net.minecraft.ChatFormatting;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
 
 import java.util.HashMap;
 import java.util.List;
@@ -17,7 +14,6 @@ import java.util.UUID;
 /** Levels, selection, combos, cooldown bookkeeping, kits and announcements. */
 public final class Manager {
 	private static final Random RNG = new Random();
-	private static Map<String, Item> itemLookup;
 
 	public static PlayerData get(UUID id) {
 		return DataStore.players.computeIfAbsent(id, k -> {
@@ -60,40 +56,8 @@ public final class Manager {
 		DataStore.save();
 	}
 
-	private static Map<String, Item> items() {
-		if (itemLookup == null) {
-			itemLookup = new HashMap<>();
-			for (Item it : BuiltInRegistries.ITEM) {
-				itemLookup.put(BuiltInRegistries.ITEM.getKey(it).toString(), it);
-			}
-		}
-		return itemLookup;
-	}
-
 	public static void giveKit(ServerPlayer p, Specialty s) {
-		List<String> kit = SmpConfig.get().starterKits.get(s.id());
-		if (kit == null) return;
-		for (String entry : kit) {
-			String id = entry;
-			int count = 1;
-			int star = entry.indexOf('*');
-			if (star > 0) {
-				id = entry.substring(0, star).trim();
-				try {
-					count = Integer.parseInt(entry.substring(star + 1).trim());
-				} catch (NumberFormatException ignored) {
-				}
-			}
-			Item item = items().get(id.trim());
-			if (item == null) {
-				SpecialtySMP.LOGGER.warn("Starter kit item not found, skipping: {}", id);
-				continue;
-			}
-			ItemStack stack = new ItemStack(item, Math.max(1, count));
-			if (!p.getInventory().add(stack)) {
-				p.drop(stack, false);
-			}
-		}
+		if (SpecialtySMP.server != null) Kits.give(SpecialtySMP.server, p, s);
 	}
 
 	// ------------------------------------------------------------ levels

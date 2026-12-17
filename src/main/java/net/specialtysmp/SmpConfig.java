@@ -54,6 +54,9 @@ public class SmpConfig {
 	public int lancerTicks = 12;
 	public double lancerRadius = 2.5;
 	public double lancerSlownessSeconds = 20;
+	/** Radius and power of the explosion at the end of the Spear dash (no block damage). */
+	public double lancerBlastRadius = 4.5;
+	public float lancerBlastPower = 3.0f;
 
 	public double diveHearts = 8;
 	public double diveBlockedHearts = 4;
@@ -93,6 +96,8 @@ public class SmpConfig {
 	public double elytraSpeedL4 = 1.35;
 	/** Approximate vanilla glide speed (blocks/tick) the multipliers scale from. */
 	public double elytraBaselineSpeed = 1.6;
+	/** 1.0 = tuned so the settled glide speed matches the multiplier. Raise to ramp up faster (can overshoot). */
+	public double elytraBoostStrength = 1.0;
 	public int elytraFireworkCapL1 = 8;
 	public int elytraFireworkCapL3 = 12;
 	public boolean enforceElytraFireworkCap = true;

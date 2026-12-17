@@ -48,6 +48,11 @@ public final class Ultimates {
 
 	// ---------------------------------------------------------------- helpers
 
+	/** Real current velocity. Players move on the client, so the server must use the movement it observed. */
+	public static Vec3 vel(Entity e) {
+		return e.getKnownMovement();
+	}
+
 	public static void push(Entity e, Vec3 v) {
 		e.setDeltaMovement(v);
 		e.push(0.0, 0.0, 0.0); // flags the entity so its new velocity is synced
@@ -105,7 +110,7 @@ public final class Ultimates {
 			case AXE -> shieldbreaker(p);
 			case CART -> minecartBlast(p);
 			case MACE -> meteorSlam(p);
-			case SPEAR -> lancersRush(p);
+			case SPEAR -> explosionDash(p);
 			case ELYTRA -> diveBomb(p);
 		};
 	}
@@ -185,7 +190,7 @@ public final class Ultimates {
 	private static String meteorSlam(ServerPlayer p) {
 		SmpConfig cfg = SmpConfig.get();
 		ServerLevel lvl = (ServerLevel) p.level();
-		Vec3 dm = p.getDeltaMovement();
+		Vec3 dm = vel(p);
 		push(p, new Vec3(dm.x * 0.2, cfg.meteorLaunchSpeed, dm.z * 0.2));
 		fallImmune(p, 20_000);
 		lvl.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.FIREWORK_ROCKET_LAUNCH, SoundSource.PLAYERS, 1.5f, 0.8f);
@@ -195,7 +200,7 @@ public final class Ultimates {
 			if (p.isRemoved() || !p.isAlive()) return true;
 			t[0]++;
 			if (!slamming[0]) {
-				if (t[0] >= 40 || (t[0] >= 6 && p.getDeltaMovement().y <= 0.05)) {
+				if (t[0] >= 40 || (t[0] >= 6 && vel(p).y <= 0.05)) {
 					slamming[0] = true;
 					push(p, new Vec3(0, -cfg.meteorSlamSpeed, 0));
 				}
@@ -214,7 +219,7 @@ public final class Ultimates {
 				fallImmune(p, 1500);
 				return true;
 			}
-			Vec3 v = p.getDeltaMovement();
+			Vec3 v = vel(p);
 			if (v.y > -cfg.meteorSlamSpeed * 0.6) push(p, new Vec3(v.x * 0.3, -cfg.meteorSlamSpeed, v.z * 0.3));
 			return false;
 		});
@@ -223,27 +228,53 @@ public final class Ultimates {
 
 	// ---------------------------------------------------------------- Spear
 
-	private static String lancersRush(ServerPlayer p) {
+	/** A blast with real explosion visuals and sound but no block damage and no vanilla entity damage. */
+	private static void blast(ServerPlayer user, ServerLevel lvl, Vec3 at, float power) {
+		lvl.explode(user, null, NO_ENTITY_DAMAGE, at.x, at.y, at.z, power, false, Level.ExplosionInteraction.NONE);
+		lvl.sendParticles(ParticleTypes.EXPLOSION_EMITTER, at.x, at.y + 0.5, at.z, 1, 0, 0, 0, 0);
+	}
+
+	private static void hitAndSlow(ServerPlayer user, LivingEntity t, SmpConfig cfg) {
+		dmg(user, t, cfg.lancerHearts, Specialty.SPEAR);
+		t.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, (int) (cfg.lancerSlownessSeconds * 20), 2));
+	}
+
+	/** Spear ultimate: a blast at your feet launches you forward, and you detonate again where the dash ends. */
+	private static String explosionDash(ServerPlayer p) {
 		SmpConfig cfg = SmpConfig.get();
 		ServerLevel lvl = (ServerLevel) p.level();
 		Vec3 look = p.getLookAngle();
-		Vec3 dir = new Vec3(look.x, 0, look.z);
-		dir = dir.lengthSqr() < 1.0E-4 ? new Vec3(0, 0, 1) : dir.normalize();
-		Vec3 fixedDir = dir;
+		Vec3 flat = new Vec3(look.x, 0, look.z);
+		Vec3 dir = flat.lengthSqr() < 1.0E-4 ? new Vec3(0, 0, 1) : flat.normalize();
 		Set<UUID> hit = new HashSet<>();
 		int[] n = {0};
-		lvl.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.PLAYER_ATTACK_KNOCKBACK, SoundSource.PLAYERS, 1.5f, 0.7f);
+		blast(p, lvl, p.position(), 2.0f); // launch blast
+		fallImmune(p, 8000);
 		Scheduler.add(() -> {
 			if (p.isRemoved() || !p.isAlive()) return true;
-			push(p, new Vec3(fixedDir.x * cfg.lancerSpeed, p.onGround() ? 0.1 : p.getDeltaMovement().y, fixedDir.z * cfg.lancerSpeed));
+			n[0]++;
+			double y = n[0] == 1 ? 0.3 : 0.0;
+			push(p, new Vec3(dir.x * cfg.lancerSpeed, y, dir.z * cfg.lancerSpeed));
 			Vec3 center = p.position().add(0, 1, 0);
 			for (LivingEntity t : targets(p, lvl, center, cfg.lancerRadius)) {
-				if (!hit.add(t.getUUID())) continue;
-				dmg(p, t, cfg.lancerHearts, Specialty.SPEAR);
-				t.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, (int) (cfg.lancerSlownessSeconds * 20), 2));
+				if (hit.add(t.getUUID())) hitAndSlow(p, t, cfg);
 			}
-			lvl.sendParticles(ParticleTypes.CRIT, p.getX(), p.getY() + 1, p.getZ(), 6, 0.3, 0.3, 0.3, 0.1);
-			return ++n[0] >= cfg.lancerTicks;
+			lvl.sendParticles(ParticleTypes.FLAME, p.getX(), p.getY() + 0.8, p.getZ(), 6, 0.3, 0.3, 0.3, 0.05);
+			lvl.sendParticles(ParticleTypes.SMOKE, p.getX(), p.getY() + 0.8, p.getZ(), 4, 0.3, 0.3, 0.3, 0.02);
+			if (n[0] < cfg.lancerTicks) return false;
+			// Finish: second explosion at the end of the dash hits everyone nearby who was not already hit.
+			Vec3 end = p.position();
+			blast(p, lvl, end, cfg.lancerBlastPower);
+			for (LivingEntity t : targets(p, lvl, end.add(0, 1, 0), cfg.lancerBlastRadius)) {
+				if (hit.add(t.getUUID())) hitAndSlow(p, t, cfg);
+				Vec3 away = t.position().subtract(end);
+				Vec3 flatAway = new Vec3(away.x, 0, away.z);
+				Vec3 push = flatAway.lengthSqr() < 1.0E-4 ? new Vec3(0, 0.5, 0) : flatAway.normalize().scale(0.9).add(0, 0.45, 0);
+				push(t, push);
+			}
+			p.resetFallDistance();
+			fallImmune(p, 1500);
+			return true;
 		});
 		return null;
 	}
@@ -273,9 +304,19 @@ public final class Ultimates {
 	private static String diveBomb(ServerPlayer p) {
 		SmpConfig cfg = SmpConfig.get();
 		if (p.onGround() || p.isInWater()) return "Dive Bomb must be used midair (crouch while airborne).";
-		ServerPlayer target = aimTarget(p);
-		if (target == null) return "No target - aim at a player and crouch midair.";
 		ServerLevel lvl = (ServerLevel) p.level();
+		ServerPlayer target = aimTarget(p);
+		Vec3 point = null;
+		if (target == null) {
+			// No player in your sights: dive at the spot you are aiming at instead.
+			Vec3 eye = p.getEyePosition();
+			HitResult hr = lvl.clip(new ClipContext(eye, eye.add(p.getLookAngle().scale(cfg.diveRange)),
+				ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
+			if (hr.getType() == HitResult.Type.MISS) return "Nothing to dive at - aim at a player or the ground and crouch midair.";
+			point = hr.getLocation();
+		}
+		final ServerPlayer fTarget = target;
+		final Vec3 fPoint = point;
 		p.stopFallFlying();
 		long maxMs = cfg.diveMaxTicks * 50L + 5000L;
 		diveImmuneUntil.put(p.getUUID(), Manager.now() + maxMs);
@@ -287,13 +328,16 @@ public final class Ultimates {
 				return true;
 			}
 			n[0]++;
-			Vec3 aim = target.isRemoved() ? p.position().add(0, -10, 0) : target.position().add(0, target.getBbHeight() / 2.0, 0);
+			Vec3 aim;
+			if (fTarget != null && !fTarget.isRemoved()) aim = fTarget.position().add(0, fTarget.getBbHeight() / 2.0, 0);
+			else if (fPoint != null) aim = fPoint;
+			else aim = p.position().add(0, -10, 0);
 			Vec3 mine = p.position().add(0, p.getBbHeight() / 2.0, 0);
 			Vec3 to = aim.subtract(mine);
 			double dist = to.length();
 			boolean impact = n[0] > 2 && (p.onGround() || p.horizontalCollision || p.verticalCollision || dist < 2.5 || n[0] >= cfg.diveMaxTicks);
 			if (impact) {
-				craterImpact(p, target, lvl);
+				craterImpact(p, fTarget, lvl);
 				return true;
 			}
 			if (dist > 0.01) push(p, to.normalize().scale(cfg.diveSpeed));
@@ -307,7 +351,7 @@ public final class Ultimates {
 		SmpConfig cfg = SmpConfig.get();
 		Vec3 pos = p.position();
 		diveImmuneUntil.put(p.getUUID(), Manager.now() + 3000);
-		if (!target.isRemoved() && target.isAlive() && target.position().distanceTo(pos) <= cfg.craterPower + 3.0) {
+		if (target != null && !target.isRemoved() && target.isAlive() && target.position().distanceTo(pos) <= cfg.craterPower + 3.0) {
 			boolean blocked = lvl.clip(new ClipContext(p.getEyePosition(), target.getEyePosition(),
 				ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p)).getType() != HitResult.Type.MISS;
 			dmg(p, target, blocked ? cfg.diveBlockedHearts : cfg.diveHearts, Specialty.ELYTRA);

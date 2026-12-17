@@ -18,6 +18,7 @@ public class SpecialtySMP implements ModInitializer {
 	@Override
 	public void onInitialize() {
 		SmpConfig.load();
+		Kits.load();
 		Combat.register();
 		SpecialtyCommands.register();
 

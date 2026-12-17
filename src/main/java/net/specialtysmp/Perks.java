@@ -81,105 +81,134 @@ public final class Perks {
 		}
 	}
 
-	private static void tickPlayer(ServerPlayer p, long now) {
-		PlayerData d = Manager.get(p);
-		Combat.tickPlayer(p);
-		St s = st(p);
-		SmpConfig cfg = SmpConfig.get();
+	private static void guard(String name, Runnable r) {
+		try {
+			r.run();
+		} catch (Throwable t) {
+			warnOnce(name, t);
+		}
+	}
 
-		boolean jump = p.getLastClientInput().jump();
-		boolean jumpEdge = jump && !s.prevJump;
+	private static boolean combatTagged(PlayerData d, long now) {
+		return now - d.lastPvpAt < SmpConfig.get().switchLockSeconds * 1000L;
+	}
+
+	private static void tickPlayer(ServerPlayer p, long now) {
+		final PlayerData d = Manager.get(p);
+		final SmpConfig cfg = SmpConfig.get();
+		final St s = st(p);
+		guard("attribution", () -> Combat.tickPlayer(p));
+
+		boolean jump = false;
+		try {
+			jump = p.getLastClientInput().jump();
+		} catch (Throwable t) {
+			warnOnce("input", t);
+		}
+		final boolean jumpEdge = jump && !s.prevJump;
 		s.prevJump = jump;
-		boolean sneak = p.isShiftKeyDown();
-		boolean sneakEdge = sneak && !s.prevSneak;
+		final boolean sneak = p.isShiftKeyDown();
+		final boolean sneakEdge = sneak && !s.prevSneak;
 		s.prevSneak = sneak;
 		if (p.onGround() || p.isInWater()) s.airTicks = 0;
 		else s.airTicks++;
 
-		ItemStack main = p.getMainHandItem();
-		boolean slow = tickCount % 10 == 0;
+		final ItemStack main = p.getMainHandItem();
+		final boolean slow = tickCount % 10 == 0;
+		final boolean[] handledJump = {false};
 
-		// ---- Sword L2 / Spear L5: Speed I while holding the weapon
-		if (slow) {
+		// Each section is isolated: if one breaks, the others keep working (and the error is logged once).
+		guard("weaponSpeed", () -> {
+			if (!slow) return;
 			if (d.has(Specialty.SWORD, 2) && main.is(ItemTags.SWORDS)) speed(p);
 			if (d.has(Specialty.SPEAR, 5) && main.is(ItemTags.SPEARS)) speed(p);
-		}
+		});
 
-		// ---- Axe L1: recharge 10% faster (+1 tick of progress every 10 ticks)
-		if (slow && d.has(Specialty.AXE, 1) && main.is(ItemTags.AXES)) {
-			try {
+		guard("axeRecharge", () -> {
+			if (slow && d.has(Specialty.AXE, 1) && main.is(ItemTags.AXES)) {
 				LivingEntityAccessor acc = (LivingEntityAccessor) (Object) p;
 				acc.specialtysmp$setAttackStrengthTicker(acc.specialtysmp$getAttackStrengthTicker() + (int) Math.round(cfg.axeRechargeBonus * 10));
-			} catch (Throwable t) {
-				warnOnce("axeRecharge", t);
 			}
-		}
+		});
 
-		// ---- Cart L2: TNT minecart stacks of 2
-		if (slow) cartStacks(p, d.has(Specialty.CART, 2));
+		guard("cartStacks", () -> {
+			if (slow) cartStacks(p, d.has(Specialty.CART, 2));
+		});
 
-		// ---- Mace L3: crouch while falling to dive into a smash
-		if (d.has(Specialty.MACE, 3) && main.is(Items.MACE) && sneak && !p.onGround() && !p.isFallFlying() && !p.isInWater()) {
-			Vec3 v = p.getDeltaMovement();
-			if (v.y < -0.1 && v.y > -cfg.maceDiveSpeed + 0.1) {
-				Ultimates.push(p, new Vec3(v.x * 0.5, -cfg.maceDiveSpeed, v.z * 0.5));
+		guard("maceDive", () -> {
+			if (d.has(Specialty.MACE, 3) && main.is(Items.MACE) && sneak && !p.onGround() && !p.isFallFlying() && !p.isInWater()) {
+				Vec3 v = Ultimates.vel(p);
+				if (v.y < -0.1 && v.y > -cfg.maceDiveSpeed + 0.1) {
+					Ultimates.push(p, new Vec3(v.x * 0.5, -cfg.maceDiveSpeed, v.z * 0.5));
+				}
 			}
-		}
+		});
 
-		boolean handledJump = false;
+		guard("elytraSwap", () -> {
+			if (d.has(Specialty.ELYTRA, 5) && jumpEdge && s.airTicks >= 3 && !p.isFallFlying()) {
+				handledJump[0] = trySwapToElytra(p, s);
+			}
+		});
 
-		// ---- Elytra L5: armored takeoff (swap chestplate for the elytra in your inventory)
-		if (d.has(Specialty.ELYTRA, 5) && jumpEdge && s.airTicks >= 3 && !p.isFallFlying()) {
-			handledJump = trySwapToElytra(p, s);
-		}
+		guard("spearDash", () -> {
+			if (d.has(Specialty.SPEAR, 1) && main.is(ItemTags.SPEARS) && jumpEdge && !handledJump[0]) {
+				if (tickCount - s.lastJumpPressTick <= 8 && now >= d.spearDashReadyAt && !p.isFallFlying()) {
+					spearDash(p, d, main);
+					d.spearDashReadyAt = now + cfg.spearDashCooldownSeconds * 1000L;
+					s.lastJumpPressTick = -100;
+					handledJump[0] = true;
+				} else {
+					s.lastJumpPressTick = tickCount;
+				}
+			}
+		});
 
-		// ---- Spear L1/L2/L4: double-tap jump to dash
-		if (d.has(Specialty.SPEAR, 1) && main.is(ItemTags.SPEARS) && jumpEdge && !handledJump) {
-			if (tickCount - s.lastJumpPressTick <= 8 && now >= d.spearDashReadyAt && !p.isFallFlying()) {
-				spearDash(p, d, main);
-				d.spearDashReadyAt = now + cfg.spearDashCooldownSeconds * 1000L;
-				s.lastJumpPressTick = -100;
-				handledJump = true;
+		guard("maceLaunch", () -> {
+			if (d.has(Specialty.MACE, 4) && jumpEdge && !handledJump[0] && s.airTicks >= 4 && !p.isFallFlying()
+				&& !p.getAbilities().flying && now >= d.maceAirLaunchReadyAt && !(d.has(Specialty.SPEAR, 1) && main.is(ItemTags.SPEARS))) {
+				Vec3 v = Ultimates.vel(p);
+				Ultimates.push(p, new Vec3(v.x, cfg.maceAirLaunchSpeed, v.z));
+				p.resetFallDistance();
+				d.maceAirLaunchReadyAt = now + cfg.maceAirLaunchCooldownSeconds * 1000L;
+			}
+		});
+
+		guard("elytraSpeed", () -> {
+			if (p.isFallFlying()) {
+				s.noGlideTicks = 0;
+				double m = d.has(Specialty.ELYTRA, 4) ? cfg.elytraSpeedL4 : d.has(Specialty.ELYTRA, 3) ? cfg.elytraSpeedL3
+					: d.has(Specialty.ELYTRA, 2) ? cfg.elytraSpeedL2 : 1.0;
+				if (m > 1.0) {
+					// Vanilla glide speed settles where drag (0.99/tick) balances gravity. Lowering the drag slightly
+					// raises that settled speed by about m, so the multiplier is relative to the player's normal speed.
+					// NOTE: a player's real velocity comes from the client (getKnownMovement), not getDeltaMovement.
+					double eps = (1.0 - 0.01 / m) / 0.99 - 1.0;
+					Vec3 v = Ultimates.vel(p);
+					if (v.lengthSqr() > 0.04) Ultimates.push(p, v.scale(1.0 + eps * cfg.elytraBoostStrength));
+				}
 			} else {
-				s.lastJumpPressTick = tickCount;
+				s.noGlideTicks++;
 			}
-		}
+		});
 
-		// ---- Mace L4: jump once in midair to launch upward
-		if (d.has(Specialty.MACE, 4) && jumpEdge && !handledJump && s.airTicks >= 4 && !p.isFallFlying()
-			&& !p.getAbilities().flying && now >= d.maceAirLaunchReadyAt && !(d.has(Specialty.SPEAR, 1) && main.is(ItemTags.SPEARS))) {
-			Vec3 v = p.getDeltaMovement();
-			Ultimates.push(p, new Vec3(v.x, cfg.maceAirLaunchSpeed, v.z));
-			p.resetFallDistance();
-			d.maceAirLaunchReadyAt = now + cfg.maceAirLaunchCooldownSeconds * 1000L;
-		}
+		guard("elytraSwapBack", () -> {
+			if (s.swapChest != null && (p.onGround() || p.isInWater() || s.noGlideTicks >= 10)) swapBack(p, s);
+		});
 
-		// ---- Elytra: flight speed, armored glide, fireworks
-		if (p.isFallFlying()) {
-			s.noGlideTicks = 0;
-			double m = d.has(Specialty.ELYTRA, 4) ? cfg.elytraSpeedL4 : d.has(Specialty.ELYTRA, 3) ? cfg.elytraSpeedL3
-				: d.has(Specialty.ELYTRA, 2) ? cfg.elytraSpeedL2 : 1.0;
-			if (m > 1.0) {
-				// Vanilla glide speed settles where drag (0.99/tick) balances gravity, so lowering the drag by a
-				// tiny factor raises the settled speed by about m.
-				double eps = (1.0 - 0.01 / m) / 0.99 - 1.0;
-				Vec3 v = p.getDeltaMovement();
-				Ultimates.push(p, v.scale(1.0 + eps));
+		guard("elytraFireworks", () -> {
+			if (cfg.enforceElytraFireworkCap && d.has(Specialty.ELYTRA, 1) && tickCount % 5 == 0) fireworkCap(p, d, s, now);
+		});
+
+		guard("diveBomb", () -> {
+			if (sneakEdge && d.isActive(Specialty.ELYTRA) && !p.onGround() && !p.isInWater() && s.airTicks >= 3) {
+				String err = Manager.activateUltimate(p, Specialty.ELYTRA);
+				if (err != null) throttledMsg(p, s, err);
 			}
-		} else {
-			s.noGlideTicks++;
-		}
-		if (s.swapChest != null && (p.onGround() || p.isInWater() || s.noGlideTicks >= 10)) swapBack(p, s);
-		if (cfg.enforceElytraFireworkCap && d.has(Specialty.ELYTRA, 1) && tickCount % 5 == 0) fireworkCap(p, d, s, now);
+		});
 
-		// ---- Elytra ultimate: crouch midair
-		if (sneakEdge && d.isActive(Specialty.ELYTRA) && !p.onGround() && !p.isInWater() && s.airTicks >= 3) {
-			String err = Manager.activateUltimate(p, Specialty.ELYTRA);
-			if (err != null) throttledMsg(p, s, err);
-		}
-
-		// ---- Cooldown action bar
-		if (tickCount % 10 == 0) hud(p, d, now);
+		guard("hud", () -> {
+			if (tickCount % 10 == 0) hud(p, d, now);
+		});
 	}
 
 	private static void speed(ServerPlayer p) {
@@ -300,7 +329,7 @@ public final class Perks {
 
 	private static void fireworkCap(ServerPlayer p, PlayerData d, St s, long now) {
 		SmpConfig cfg = SmpConfig.get();
-		boolean tagged = now - d.lastPvpAt < cfg.switchLockSeconds * 1000L;
+		boolean tagged = combatTagged(d, now);
 		if (!tagged) {
 			s.fwAllowed = -1;
 			return;
@@ -345,9 +374,16 @@ public final class Perks {
 
 	// =============================================================== crouch + left click
 
-	/** Called from the swing-packet mixin. */
+	private static final Map<UUID, Long> lastFireTick = new HashMap<>();
+
+	private static boolean recentlyFired(ServerPlayer p) {
+		Long t = lastFireTick.get(p.getUUID());
+		return t != null && tickCount - t <= 4;
+	}
+
+	/** Called from the swing-packet mixin (any left-click). */
 	public static void onSwing(ServerPlayer p, InteractionHand hand) {
-		if (hand != InteractionHand.MAIN_HAND || !p.isShiftKeyDown()) return;
+		if (hand != InteractionHand.MAIN_HAND || !p.isShiftKeyDown() || recentlyFired(p)) return;
 		try {
 			ItemStack main = p.getMainHandItem();
 			Specialty s = Combat.weaponStyle(main);
@@ -355,13 +391,36 @@ public final class Perks {
 			if (s == null) return;
 			PlayerData d = Manager.get(p);
 			if (!d.isActive(s)) return;
-			// Don't fire while mining blocks (e.g. chopping with an axe) unless a creature is in front of you.
-			HitResult hr = p.pick(4.5, 0.0f, false);
-			if (hr.getType() == HitResult.Type.BLOCK && !entityInFront(p)) return;
+			// Only axes need a guard: chopping wood while crouched should not burn the ultimate.
+			if (s == Specialty.AXE) {
+				HitResult hr = p.pick(4.5, 0.0f, false);
+				if (hr.getType() == HitResult.Type.BLOCK && !entityInFront(p)) return;
+			}
 			String err = Manager.activateUltimate(p, s);
 			if (err != null) throttledMsg(p, st(p), err);
+			else lastFireTick.put(p.getUUID(), tickCount);
 		} catch (Throwable t) {
 			warnOnce("onSwing", t);
+		}
+	}
+
+	/** Crouch + right-click with a spear also triggers the Spear ultimate. Returns true if it fired. */
+	public static boolean onUse(ServerPlayer p, InteractionHand hand) {
+		if (hand != InteractionHand.MAIN_HAND || !p.isShiftKeyDown() || recentlyFired(p)) return false;
+		try {
+			if (!p.getMainHandItem().is(ItemTags.SPEARS)) return false;
+			PlayerData d = Manager.get(p);
+			if (!d.isActive(Specialty.SPEAR)) return false;
+			String err = Manager.activateUltimate(p, Specialty.SPEAR);
+			if (err != null) {
+				throttledMsg(p, st(p), err);
+				return false;
+			}
+			lastFireTick.put(p.getUUID(), tickCount);
+			return true;
+		} catch (Throwable t) {
+			warnOnce("onUse", t);
+			return false;
 		}
 	}
 
@@ -570,6 +629,9 @@ public final class Perks {
 				bar.append(Component.literal("  |  Combo lock: ").withStyle(ChatFormatting.DARK_GRAY));
 				bar.append(Component.literal(Manager.fmt(lock)).withStyle(ChatFormatting.GOLD));
 			}
+		}
+		if (d.isActive(Specialty.ELYTRA) && combatTagged(d, now)) {
+			bar.append(Component.literal("  |  COMBAT TAG").withStyle(ChatFormatting.DARK_RED));
 		}
 		if (Manager.inGrace()) {
 			bar.append(Component.literal("  |  Grace: " + Manager.fmt(DataStore.graceRemainingMs)).withStyle(ChatFormatting.YELLOW));

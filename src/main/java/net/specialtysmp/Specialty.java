@@ -8,7 +8,7 @@ public enum Specialty {
 	AXE("Axe", "Shieldbreaker"),
 	CART("Cart", "Minecart Blast"),
 	MACE("Mace", "Meteor Slam"),
-	SPEAR("Spear", "Lancer's Rush"),
+	SPEAR("Spear", "Explosion Dash"),
 	ELYTRA("Elytra", "Dive Bomb");
 
 	public final String display;

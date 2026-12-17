@@ -101,8 +101,9 @@ public final class Combat {
 			cartCause.remove(entity.getUUID());
 		});
 		UseItemCallback.EVENT.register((player, level, hand) -> {
-			if (player instanceof ServerPlayer sp && player.getItemInHand(hand).is(Items.FIREWORK_ROCKET)) {
-				elytraUsedAt.put(sp.getUUID(), Manager.now());
+			if (player instanceof ServerPlayer sp) {
+				if (player.getItemInHand(hand).is(Items.FIREWORK_ROCKET)) elytraUsedAt.put(sp.getUUID(), Manager.now());
+				if (Perks.onUse(sp, hand)) return InteractionResult.SUCCESS; // crouch + right-click with a spear
 			}
 			return InteractionResult.PASS;
 		});

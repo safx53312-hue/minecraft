@@ -53,6 +53,21 @@ public final class SpecialtyCommands {
 						.suggests((c, b) -> SharedSuggestionProvider.suggest(Arrays.asList(Specialty.suggestions()), b))
 						.then(Commands.argument("amount", IntegerArgumentType.integer(0, 100))
 							.executes(ctx -> admin(ctx, +1))))))
+			.then(Commands.literal("kit")
+				.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+				.then(Commands.argument("style", StringArgumentType.word())
+					.suggests((c, b) -> SharedSuggestionProvider.suggest(Arrays.asList(Specialty.suggestions()), b))
+					.then(Commands.literal("set").executes(ctx -> kitSet(ctx)))
+					.then(Commands.literal("reset").executes(ctx -> kitReset(ctx)))
+					.then(Commands.literal("show").executes(ctx -> kitShow(ctx)))
+					.then(Commands.literal("give")
+						.executes(ctx -> kitGive(ctx, false))
+						.then(Commands.argument("player", EntityArgument.player()).executes(ctx -> kitGive(ctx, true))))))
+			.then(Commands.literal("grace")
+				.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+				.executes(ctx -> grace(ctx, null))
+				.then(Commands.literal("off").executes(ctx -> grace(ctx, 0)))
+				.then(Commands.argument("minutes", IntegerArgumentType.integer(1, 1440)).executes(ctx -> grace(ctx, IntegerArgumentType.getInteger(ctx, "minutes")))))
 			.then(Commands.literal("remove")
 				.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
 				.then(Commands.argument("player", EntityArgument.player())
@@ -202,5 +217,72 @@ public final class SpecialtyCommands {
 		ok(ctx, Component.literal(target.getName().getString() + " " + s.display + ": " + before + " -> " + after)
 			.withStyle(ChatFormatting.AQUA));
 		return 1;
+	}
+
+	private static Specialty kitStyle(CommandContext<CommandSourceStack> ctx) {
+		Specialty s = Specialty.parse(StringArgumentType.getString(ctx, "style"));
+		if (s == null) fail(ctx, "Unknown style. Use sword, axe, cart, mace, spear, elytra or 1-6.");
+		return s;
+	}
+
+	private static int kitSet(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+		ServerPlayer admin = ctx.getSource().getPlayerOrException();
+		Specialty s = kitStyle(ctx);
+		if (s == null) return 0;
+		int n = Kits.setFromInventory(ctx.getSource().getServer(), admin, s);
+		if (n == 0) {
+			fail(ctx, "Your inventory is empty - put the kit items in your inventory first.");
+			return 0;
+		}
+		ok(ctx, Component.literal(s.display + " kit saved from your inventory (" + n + " stacks). New players get it from now on.")
+			.withStyle(ChatFormatting.GREEN));
+		return 1;
+	}
+
+	private static int kitReset(CommandContext<CommandSourceStack> ctx) {
+		Specialty s = kitStyle(ctx);
+		if (s == null) return 0;
+		Kits.reset(s);
+		ok(ctx, Component.literal(s.display + " kit reset to the defaults in config/specialtysmp.json.").withStyle(ChatFormatting.YELLOW));
+		return 1;
+	}
+
+	private static int kitShow(CommandContext<CommandSourceStack> ctx) {
+		Specialty s = kitStyle(ctx);
+		if (s == null) return 0;
+		var stacks = Kits.stacksFor(ctx.getSource().getServer(), s);
+		ok(ctx, Component.literal(s.display + " kit (" + (Kits.hasCustom(s) ? "custom" : "config default") + "):").withStyle(ChatFormatting.GOLD));
+		if (stacks.isEmpty()) ok(ctx, Component.literal("  (empty)"));
+		for (var st : stacks) {
+			ok(ctx, Component.literal("  " + st.getCount() + "x ").append(st.getHoverName()));
+		}
+		return 1;
+	}
+
+	private static int kitGive(CommandContext<CommandSourceStack> ctx, boolean named) throws CommandSyntaxException {
+		Specialty s = kitStyle(ctx);
+		if (s == null) return 0;
+		ServerPlayer target = named ? EntityArgument.getPlayer(ctx, "player") : ctx.getSource().getPlayerOrException();
+		int n = Kits.give(ctx.getSource().getServer(), target, s);
+		ok(ctx, Component.literal("Gave " + target.getName().getString() + " the " + s.display + " kit (" + n + " stacks).").withStyle(ChatFormatting.AQUA));
+		return 1;
+	}
+
+	private static int grace(CommandContext<CommandSourceStack> ctx, Integer minutes) {
+		if (minutes == null) {
+			ok(ctx, Component.literal(Manager.inGrace() ? "PvP grace period: " + Manager.fmt(DataStore.graceRemainingMs) + " left"
+				: "PvP grace period is over.").withStyle(ChatFormatting.YELLOW));
+			return 1;
+		}
+		DataStore.graceRemainingMs = minutes * 60_000L;
+		DataStore.save();
+		broadcastPlain(minutes == 0 ? "PvP grace period ended - PvP is now enabled!" : "PvP grace period set to " + minutes + " minutes.");
+		return 1;
+	}
+
+	private static void broadcastPlain(String text) {
+		if (SpecialtySMP.server != null) {
+			SpecialtySMP.server.getPlayerList().broadcastSystemMessage(Component.literal(text).withStyle(ChatFormatting.YELLOW), false);
+		}
 	}
 }
