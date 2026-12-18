@@ -228,6 +228,7 @@ public final class Manager {
 	public static String activateUltimate(ServerPlayer p, Specialty s) {
 		PlayerData d = get(p);
 		if (!d.isActive(s)) return s.display + " is not your selected specialty.";
+		if (d.level(s) < 1) return "You need at least 1 " + s.display + " point to use its ultimate.";
 		if (inGrace()) return "PvP grace period is active - ultimates are disabled.";
 		long lock = comboLockRemainingMs(d);
 		if (lock > 0) return "Combo lockout: " + ((lock + 999) / 1000) + "s.";
