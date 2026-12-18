@@ -185,7 +185,7 @@ public final class Perks {
 
 		guard("elytraSwap", () -> {
 			if (d.has(Specialty.ELYTRA, 5) && jumpEdge && s.airTicks >= 3 && !p.isFallFlying()) {
-				handledJump[0] = trySwapToElytra(p, s);
+				handledJump[0] = trySwapToElytra(p, d, s);
 			}
 		});
 
@@ -231,7 +231,9 @@ public final class Perks {
 		});
 
 		guard("elytraSwapBack", () -> {
-			if (s.swapChest != null && (p.onGround() || p.isInWater() || s.noGlideTicks >= 10)) swapBack(p, s);
+			if (s.swapChest != null && (p.onGround() || p.isInWater() || s.noGlideTicks >= 10)) swapBack(p, d, s);
+			// Self-heal (logout/restart while gliding with the elytra slot): put the chestplate back.
+			else if (s.swapChest == null && d.elytraSwapped && !p.isFallFlying()) swapBackStored(p, d);
 		});
 
 		// Elytra users (any level) are limited to 16 / 24 fireworks while combat tagged.
@@ -575,9 +577,26 @@ public final class Perks {
 
 	// =============================================================== Elytra helpers
 
-	private static boolean trySwapToElytra(ServerPlayer p, St s) {
+	private static boolean trySwapToElytra(ServerPlayer p, PlayerData d, St s) {
 		ItemStack chest = p.getItemBySlot(EquipmentSlot.CHEST);
-		if (chest.isEmpty() || chest.is(Items.ELYTRA) || s.swapChest != null) return false;
+		if (chest.isEmpty() || chest.is(Items.ELYTRA) || s.swapChest != null || d.elytraSwapped) return false;
+		// 1) The Elytra Level 5 slot (/specialty elytra). The chestplate is parked in that slot while gliding.
+		if (d.elytraSlot != null && !(p.containerMenu instanceof net.minecraft.world.inventory.ChestMenu)) {
+			var server = p.level().getServer();
+			ItemStack e = ElytraSlot.decode(server, d.elytraSlot);
+			String parked = ElytraSlot.encode(server, chest);
+			if (e.is(Items.ELYTRA) && parked != null) {
+				d.elytraSlot = parked;
+				d.elytraSwapped = true;
+				DataStore.save();
+				s.swapSlot = -2;
+				s.swapChest = chest;
+				p.setItemSlot(EquipmentSlot.CHEST, e);
+				p.startFallFlying();
+				return true;
+			}
+		}
+		// 2) Fallback: an elytra lying loose in the inventory.
 		Inventory inv = p.getInventory();
 		for (int i = 0; i < 36; i++) {
 			ItemStack e = inv.getItem(i);
@@ -593,9 +612,35 @@ public final class Perks {
 		return false;
 	}
 
-	private static void swapBack(ServerPlayer p, St s) {
+	/** Armored takeoff via the elytra slot: the slot currently holds the chestplate, the chest slot the elytra. */
+	private static void swapBackStored(ServerPlayer p, PlayerData d) {
+		var server = p.level().getServer();
+		d.elytraSwapped = false;
+		ItemStack plate = ElytraSlot.decode(server, d.elytraSlot);
+		ItemStack cur = p.getItemBySlot(EquipmentSlot.CHEST);
+		if (plate.isEmpty()) {
+			d.elytraSlot = null;
+		} else if (cur.is(Items.ELYTRA)) {
+			d.elytraSlot = ElytraSlot.encode(server, cur);
+			p.setItemSlot(EquipmentSlot.CHEST, plate);
+		} else {
+			// The elytra broke or the player took it off: just hand the chestplate back.
+			d.elytraSlot = null;
+			if (cur.isEmpty()) p.setItemSlot(EquipmentSlot.CHEST, plate);
+			else if (!p.getInventory().add(plate)) p.drop(plate, false);
+		}
+		DataStore.save();
+	}
+
+	private static void swapBack(ServerPlayer p, PlayerData d, St s) {
 		ItemStack stored = s.swapChest;
+		boolean viaSlot = s.swapSlot == -2;
 		s.swapChest = null;
+		s.swapSlot = -1;
+		if (viaSlot) {
+			if (d.elytraSwapped) swapBackStored(p, d);
+			return;
+		}
 		if (stored == null) return;
 		ItemStack cur = p.getItemBySlot(EquipmentSlot.CHEST);
 		if (!cur.is(Items.ELYTRA)) return;

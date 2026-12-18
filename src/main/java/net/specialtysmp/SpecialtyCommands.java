@@ -46,6 +46,7 @@ public final class SpecialtyCommands {
 				.then(Commands.argument("style", StringArgumentType.word())
 					.suggests((c, b) -> SharedSuggestionProvider.suggest(Arrays.asList(Specialty.suggestions()), b))
 					.executes(ctx -> ultimate(ctx, StringArgumentType.getString(ctx, "style")))))
+			.then(Commands.literal("elytra").executes(ctx -> elytraMenu(ctx)))
 			.then(Commands.literal("add")
 				.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
 				.then(Commands.argument("player", EntityArgument.player())
@@ -152,6 +153,16 @@ public final class SpecialtyCommands {
 			return 0;
 		}
 		ok(ctx, Component.literal("Selected " + s.display + " (Level " + Manager.get(p).level(s) + ").").withStyle(ChatFormatting.GREEN));
+		return 1;
+	}
+
+	private static int elytraMenu(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+		ServerPlayer p = ctx.getSource().getPlayerOrException();
+		String err = ElytraSlot.open(p);
+		if (err != null) {
+			fail(ctx, err);
+			return 0;
+		}
 		return 1;
 	}
 

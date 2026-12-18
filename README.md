@@ -37,6 +37,7 @@ Clients do not need the mod.
     /specialty                              status: levels, selection, ultimate cooldowns
     /specialty select <style>               sword|axe|cart|mace|spear|elytra or 1-6
     /specialty combine <s1> <s2>            any two mastered (Level 5) specialties - no need to master all six
+    /specialty elytra                       (Elytra L5) open the elytra slot menu
     /specialty list [page]                  everyone's levels (online players in green, gold = mastered)
     /specialty check <player>               one player's levels and selection
     /specialty split [style]                leave combo, keep one
@@ -72,6 +73,7 @@ Custom kits are stored in `config/specialtysmp-kits.json`.
 - Ultimate cooldowns use your level table (360/300/240/180/120/60 s). Your perk text gives the same numbers for levels 1-5.
 - Dive Bomb breaks blocks and creates fire, as you asked; this overrides the earlier "ultimates must not damage blocks" rule for that one ultimate only. Radius is charged-creeper size (power 6) and is configurable.
 - Cart perk "stack TNT minecarts to 2": implemented by giving the stacks in your inventory a per-stack max size of 2 while the perk is active.
+- Elytra L5 elytra slot: vanilla's inventory screen can't get a new slot without a client mod, so `/specialty elytra` opens a one-slot menu instead. Put an elytra in it (only elytra fit). Jump in the air wearing a chestplate and the stored elytra is swapped on for the glide and the chestplate is parked in the slot, then swapped back when you land. It is saved with your data, survives logout/death, and falls back to an elytra in your inventory if the slot is empty.
 - Cart L5 "Flame crossbow": the crossbow you hold really gets the Flame enchantment (shown on the item), and arrows are also ignited as a backup. It is removed again when you put it away or lose the perk.
 - Cart attribution (who exploded a minecart) is best effort: flint and steel / punching is tracked exactly; burning-arrow explosions credit the most recent shooter nearby.
 - Enchantment perks are **real enchantments**, visible in the item's tooltip: Sword/Axe level 4 (+1 Sharpness, max VI), Mace level 1 (+1 Density, max VI), Mace level 5 (Density and Breach together) and Cart level 4 (leggings get Protection II and Blast Protection IV; higher levels you already have are kept). They are applied to the item you hold (leggings: worn) and taken off again when you stop holding it, open a chest/anvil, log out, die or drop it, so they can never be kept or combined into an item. Mace level 5: whichever of Density/Breach your mace lacks is added at a matching level (Density max V, Breach max IV), because vanilla enchanting never allows both on one item.

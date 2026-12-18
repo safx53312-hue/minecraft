@@ -18,6 +18,9 @@ public class PlayerData {
 	public long lastPvpAt = 0;
 	public long maceAirLaunchReadyAt = 0;
 	public long spearDashReadyAt = 0;
+	/** Elytra Level 5 slot: the stored item (JSON). While gliding in armored mode this holds the chestplate instead. */
+	public String elytraSlot = null;
+	public boolean elytraSwapped = false;
 
 	public void fix() {
 		if (levels == null || levels.length != 6) levels = new int[6];
