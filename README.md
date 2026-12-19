@@ -47,6 +47,7 @@ Clients do not need the mod.
 
 Ultimates by gesture: crouch + left-click while holding the weapon (TNT minecart item for Cart).
 Spear: crouch + left-click OR crouch + right-click while holding a spear.
+Spear Lunge (Spear L2+): a normal left-click jab with a Lunge spear launches you along your full aim, so aiming up or down lunges up or down. Tune `spearLungeSpeed`.
 Elytra: crouch while airborne. Aim at a player, or at the ground/a block if nobody is in your sights.
 
 Admin-only extras:

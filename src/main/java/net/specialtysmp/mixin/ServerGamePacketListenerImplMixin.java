@@ -37,5 +37,6 @@ public abstract class ServerGamePacketListenerImplMixin {
 		if (server == null || !server.isSameThread()) return;
 		if (!"STAB".equals(packet.getAction().name())) return;
 		Perks.onSwing(this.player, InteractionHand.MAIN_HAND);
+		Perks.onSpearJab(this.player);
 	}
 }

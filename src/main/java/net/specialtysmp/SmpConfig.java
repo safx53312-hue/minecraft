@@ -107,6 +107,8 @@ public class SmpConfig {
 	/** Blocks per tick pushed for spearDashTicks ticks (the dash then coasts). */
 	public double spearDashSpeed = 1.0;
 	public int spearDashTicks = 4;
+	/** Blocks per tick of the aimed Lunge push (scaled by Lunge level). */
+	public double spearLungeSpeed = 0.6;
 	public double spearDashDistanceBonusL4 = 0.25;
 	public double spearPierceFractionL3 = 0.25;
 	public double elytraSpeedL2 = 1.1;

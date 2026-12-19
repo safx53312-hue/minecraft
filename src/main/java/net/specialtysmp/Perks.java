@@ -53,6 +53,7 @@ public final class Perks {
 		int airTicks;
 		int noGlideTicks;
 		int swapSlot = -1;
+		long lastLungeTick = -100;
 		ItemStack swapChest = null;
 		int fwAllowed = -1;
 		long lastMsgMs;
@@ -352,6 +353,40 @@ public final class Perks {
 		});
 		lvl.playSound(null, p.getX(), p.getY(), p.getZ(), net.minecraft.sounds.SoundEvents.PLAYER_ATTACK_KNOCKBACK,
 			net.minecraft.sounds.SoundSource.PLAYERS, 1.0f, 1.2f);
+	}
+
+	/**
+	 * Spear level 2+: jabbing (left-click) with a Lunge spear launches you along your full aim, including straight up or
+	 * down (vanilla's lunge is horizontal only). Pushed for a few ticks, starting after vanilla's own lunge has run.
+	 */
+	public static void onSpearJab(ServerPlayer p) {
+		try {
+			ItemStack main = p.getMainHandItem();
+			if (!main.is(ItemTags.SPEARS)) return;
+			PlayerData d = Manager.get(p);
+			if (!d.has(Specialty.SPEAR, 2) || !d.isActive(Specialty.SPEAR)) return;
+			int lvl = 0;
+			for (Holder<Enchantment> h : main.getEnchantments().keySet()) {
+				if (h.is(Enchantments.LUNGE)) lvl = Math.max(lvl, main.getEnchantments().getLevel(h));
+			}
+			if (lvl <= 0 || p.isFallFlying() || p.isShiftKeyDown()) return; // crouch + jab is the ultimate
+			St s = st(p);
+			if (tickCount - s.lastLungeTick < 10) return;
+			Vec3 look = p.getLookAngle();
+			if (Math.abs(look.y) < 0.2) return; // flat aim: vanilla's horizontal lunge is enough
+			s.lastLungeTick = tickCount;
+			SmpConfig cfg = SmpConfig.get();
+			final Vec3 v = look.normalize().scale(cfg.spearLungeSpeed * (0.7 + 0.3 * lvl));
+			final Vec3 start = v.y > 0 || !p.onGround() ? v : new Vec3(v.x, 0.1, v.z);
+			int[] n = {0};
+			Scheduler.add(() -> {
+				if (p.isRemoved() || !p.isAlive() || p.isFallFlying()) return true;
+				Ultimates.push(p, start);
+				return ++n[0] >= 3;
+			});
+		} catch (Throwable t) {
+			warnOnce("spearJab", t);
+		}
 	}
 
 	/** True if the stack carries this enchantment (read straight from the item, no registry lookups). */
