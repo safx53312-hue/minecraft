@@ -124,6 +124,7 @@ public final class Combat {
 		UseItemCallback.EVENT.register((player, level, hand) -> {
 			if (player instanceof ServerPlayer sp) {
 				if (player.getItemInHand(hand).is(Items.FIREWORK_ROCKET)) elytraUsedAt.put(sp.getUUID(), Manager.now());
+				if (Points.redeem(sp, player.getItemInHand(hand))) return InteractionResult.SUCCESS;
 				if (Perks.onUse(sp, hand)) return InteractionResult.SUCCESS; // crouch + right-click with a spear
 			}
 			return InteractionResult.PASS;

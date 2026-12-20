@@ -46,6 +46,12 @@ public final class SpecialtyCommands {
 				.then(Commands.argument("style", StringArgumentType.word())
 					.suggests((c, b) -> SharedSuggestionProvider.suggest(Arrays.asList(Specialty.suggestions()), b))
 					.executes(ctx -> ultimate(ctx, StringArgumentType.getString(ctx, "style")))))
+			.then(Commands.literal("withdraw")
+				.then(Commands.argument("style", StringArgumentType.word())
+					.suggests((c, b) -> SharedSuggestionProvider.suggest(Arrays.asList(Specialty.suggestions()), b))
+					.executes(ctx -> withdraw(ctx, 1))
+					.then(Commands.argument("amount", IntegerArgumentType.integer(1, 5))
+						.executes(ctx -> withdraw(ctx, IntegerArgumentType.getInteger(ctx, "amount"))))))
 			.then(Commands.literal("elytra").executes(ctx -> elytraMenu(ctx)))
 			.then(Commands.literal("add")
 				.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
@@ -153,6 +159,22 @@ public final class SpecialtyCommands {
 			return 0;
 		}
 		ok(ctx, Component.literal("Selected " + s.display + " (Level " + Manager.get(p).level(s) + ").").withStyle(ChatFormatting.GREEN));
+		return 1;
+	}
+
+	private static int withdraw(CommandContext<CommandSourceStack> ctx, int amount) throws CommandSyntaxException {
+		ServerPlayer p = ctx.getSource().getPlayerOrException();
+		Specialty s = Specialty.parse(StringArgumentType.getString(ctx, "style"));
+		if (s == null) {
+			fail(ctx, "Unknown style. Use sword, axe, cart, mace, spear, elytra or 1-6.");
+			return 0;
+		}
+		String err = Points.withdraw(p, s, amount);
+		if (err != null) {
+			fail(ctx, err);
+			return 0;
+		}
+		ok(ctx, Component.literal("Withdrew " + amount + " " + s.display + " point(s). Right-click the item to redeem it (or give it to someone).").withStyle(ChatFormatting.AQUA));
 		return 1;
 	}
 

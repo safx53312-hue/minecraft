@@ -37,6 +37,7 @@ Clients do not need the mod.
     /specialty                              status: levels, selection, ultimate cooldowns
     /specialty select <style>               sword|axe|cart|mace|spear|elytra or 1-6
     /specialty combine <s1> <s2>            any two mastered (Level 5) specialties - no need to master all six
+    /specialty withdraw <style> [amount]    turn points into tradeable items (right-click to redeem; not while combat tagged)
     /specialty elytra                       (Elytra L5) open the elytra slot menu
     /specialty list [page]                  everyone's levels (online players in green, gold = mastered)
     /specialty check <player>               one player's levels and selection
