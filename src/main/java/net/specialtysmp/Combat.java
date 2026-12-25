@@ -121,9 +121,18 @@ public final class Combat {
 			}
 			cartCause.remove(entity.getUUID());
 		});
+		net.fabricmc.fabric.api.event.player.UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
+			if (player instanceof ServerPlayer sp && player.getItemInHand(hand).is(Items.FIREWORK_ROCKET)) {
+				Perks.onFireworkUse(sp, player.getItemInHand(hand));
+			}
+			return InteractionResult.PASS;
+		});
 		UseItemCallback.EVENT.register((player, level, hand) -> {
 			if (player instanceof ServerPlayer sp) {
-				if (player.getItemInHand(hand).is(Items.FIREWORK_ROCKET)) elytraUsedAt.put(sp.getUUID(), Manager.now());
+				if (player.getItemInHand(hand).is(Items.FIREWORK_ROCKET)) {
+					elytraUsedAt.put(sp.getUUID(), Manager.now());
+					Perks.onFireworkUse(sp, player.getItemInHand(hand));
+				}
 				if (Points.redeem(sp, player.getItemInHand(hand))) return InteractionResult.SUCCESS;
 				if (Perks.onUse(sp, hand)) return InteractionResult.SUCCESS; // crouch + right-click with a spear
 			}

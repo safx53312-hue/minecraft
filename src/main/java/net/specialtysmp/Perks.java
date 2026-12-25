@@ -239,8 +239,7 @@ public final class Perks {
 
 		// Elytra users (any level) are limited to 16 / 24 fireworks while combat tagged.
 		guard("elytraFireworks", () -> {
-			if (cfg.enforceElytraFireworkCap && d.isActive(Specialty.ELYTRA) && tickCount % 5 == 0) fireworkCap(p, d, s, now);
-			else if (!d.isActive(Specialty.ELYTRA)) s.fwAllowed = -1;
+			if (cfg.enforceElytraFireworkCap && tickCount % 5 == 0) fireworkCap(p, d, s, now);
 		});
 
 		// While combat tagged, players who do not have Elytra selected cannot glide.
@@ -706,6 +705,26 @@ public final class Perks {
 		return n;
 	}
 
+	/** Every player: after a firework is actually used, it goes on a cooldown (default 5 s, shown on the item). */
+	public static void onFireworkUse(ServerPlayer p, ItemStack st) {
+		try {
+			int secs = SmpConfig.get().fireworkCooldownSeconds;
+			if (secs <= 0 || !st.is(Items.FIREWORK_ROCKET) || p.getCooldowns().isOnCooldown(st)) return;
+			final int before = countFireworks(p);
+			int[] n = {0};
+			Scheduler.add(() -> {
+				if (p.isRemoved()) return true;
+				if (countFireworks(p) < before) {
+					p.getCooldowns().addCooldown(new ItemStack(Items.FIREWORK_ROCKET), secs * 20);
+					return true;
+				}
+				return ++n[0] >= 3; // nothing was used (e.g. not gliding): no cooldown
+			});
+		} catch (Throwable t) {
+			warnOnce("fireworkCooldown", t);
+		}
+	}
+
 	private static void fireworkCap(ServerPlayer p, PlayerData d, St s, long now) {
 		SmpConfig cfg = SmpConfig.get();
 		boolean tagged = combatTagged(d, now);
@@ -713,8 +732,12 @@ public final class Perks {
 			s.fwAllowed = -1;
 			return;
 		}
-		// Level 3+ may hold 24, everyone else who uses Elytra 16 (the numbers are in the config).
-		int cap = d.level(Specialty.ELYTRA) >= 3 ? cfg.elytraFireworkCapL3 : cfg.elytraFireworkCapL1;
+		// Everyone 8; Elytra users 16 (L3+: 24, L5: 32). All numbers are in the config.
+		int cap;
+		if (!d.isActive(Specialty.ELYTRA)) cap = cfg.fireworkCapEveryone;
+		else if (d.level(Specialty.ELYTRA) >= 5) cap = cfg.elytraFireworkCapL5;
+		else if (d.level(Specialty.ELYTRA) >= 3) cap = cfg.elytraFireworkCapL3;
+		else cap = cfg.elytraFireworkCapL1;
 		int count = countFireworks(p);
 		if (s.fwAllowed < 0) s.fwAllowed = Math.min(count, cap);
 		if (count > s.fwAllowed) {

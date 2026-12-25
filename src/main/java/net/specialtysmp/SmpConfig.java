@@ -122,6 +122,12 @@ public class SmpConfig {
 	public int elytraFireworkCapL1 = 16;
 	/** Same, for Elytra level 3 and up. */
 	public int elytraFireworkCapL3 = 24;
+	/** Same, for Elytra level 5. */
+	public int elytraFireworkCapL5 = 32;
+	/** While combat tagged, everyone without Elytra selected can hold at most this many fireworks. */
+	public int fireworkCapEveryone = 8;
+	/** Seconds between firework uses, for every player. 0 = off. */
+	public int fireworkCooldownSeconds = 5;
 	public boolean enforceElytraFireworkCap = true;
 
 	private static Map<String, List<String>> defaultKits() {
@@ -171,6 +177,10 @@ public class SmpConfig {
 			instance.elytraFireworkCapL3 = 24;
 			instance.spearDashSpeed = 1.0;
 			instance.configVersion = 2;
+			save();
+		}
+		if (instance.configVersion < 3) {
+			instance.configVersion = 3;
 			save();
 		}
 	}
