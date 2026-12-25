@@ -52,6 +52,13 @@ public final class SpecialtyCommands {
 					.executes(ctx -> withdraw(ctx, 1))
 					.then(Commands.argument("amount", IntegerArgumentType.integer(1, 5))
 						.executes(ctx -> withdraw(ctx, IntegerArgumentType.getInteger(ctx, "amount"))))))
+			.then(Commands.literal("assign")
+				.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+				.then(Commands.argument("player", StringArgumentType.word())
+					.suggests((c, b) -> SharedSuggestionProvider.suggest(c.getSource().getServer().getPlayerNames(), b))
+					.then(Commands.argument("style", StringArgumentType.word())
+						.suggests((c, b) -> SharedSuggestionProvider.suggest(Arrays.asList(Specialty.suggestions()), b))
+						.executes(ctx -> assign(ctx)))))
 			.then(Commands.literal("elytra").executes(ctx -> elytraMenu(ctx)))
 			.then(Commands.literal("add")
 				.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
@@ -175,6 +182,26 @@ public final class SpecialtyCommands {
 			return 0;
 		}
 		ok(ctx, Component.literal("Withdrew " + amount + " " + s.display + " point(s). Right-click the item to redeem it (or give it to someone).").withStyle(ChatFormatting.AQUA));
+		return 1;
+	}
+
+	/** Sets the specialty a player gets on their first join (works for names that have never joined). */
+	private static int assign(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+		String name = StringArgumentType.getString(ctx, "player");
+		Specialty s = Specialty.parse(StringArgumentType.getString(ctx, "style"));
+		if (s == null) {
+			fail(ctx, "Unknown style. Use sword, axe, cart, mace, spear, elytra or 1-6.");
+			return 0;
+		}
+		for (PlayerData d : DataStore.players.values()) {
+			if (d.initialized && name.equalsIgnoreCase(d.name)) {
+				fail(ctx, name + " has already joined. Use /specialty add " + name + " " + s.id() + " 1 to give them points instead.");
+				return 0;
+			}
+		}
+		DataStore.pendingAssign.put(name.toLowerCase(java.util.Locale.ROOT), s.id());
+		DataStore.save();
+		ok(ctx, Component.literal(name + " will start with " + s.display + " (Level 1 + its kit) when they first join.").withStyle(ChatFormatting.AQUA));
 		return 1;
 	}
 

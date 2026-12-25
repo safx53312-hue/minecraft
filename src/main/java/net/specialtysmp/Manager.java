@@ -72,14 +72,18 @@ public final class Manager {
 		PlayerData d = get(p);
 		if (!d.initialized) {
 			d.initialized = true;
-			Specialty s = Specialty.values()[RNG.nextInt(Specialty.values().length)];
+			Specialty s = null;
+			String pending = DataStore.pendingAssign.remove(p.getName().getString().toLowerCase(java.util.Locale.ROOT));
+			if (pending != null) s = Specialty.parse(pending);
+			boolean assigned = s != null;
+			if (s == null) s = Specialty.values()[RNG.nextInt(Specialty.values().length)];
 			for (int i = 0; i < 6; i++) d.levels[i] = 0;
 			d.levels[s.ordinal()] = 1;
 			d.selected = s.id();
 			d.comboA = null;
 			d.comboB = null;
 			giveKit(p, s);
-			p.sendSystemMessage(Component.literal("Welcome! You were assigned the " + s.display
+			p.sendSystemMessage(Component.literal((assigned ? "Welcome! An admin assigned you the " : "Welcome! You were assigned the ") + s.display
 				+ " specialty (Level 1). Use /specialty to see your progress.").withStyle(ChatFormatting.GOLD));
 		}
 		if (inGrace()) {

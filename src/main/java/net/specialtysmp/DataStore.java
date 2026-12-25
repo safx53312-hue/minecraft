@@ -22,6 +22,8 @@ public final class DataStore {
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
 	public static final Map<UUID, PlayerData> players = new HashMap<>();
+	/** Admin-assigned starting specialties for players who have not joined yet (lowercase name -> specialty id). */
+	public static final Map<String, String> pendingAssign = new HashMap<>();
 	/** Remaining grace time in ms. -1 means "not initialised yet" (first ever launch). */
 	public static long graceRemainingMs = -1;
 
@@ -32,10 +34,12 @@ public final class DataStore {
 	private static final class Save {
 		long graceRemainingMs = -1;
 		Map<String, PlayerData> players = new HashMap<>();
+		Map<String, String> pendingAssign = new HashMap<>();
 	}
 
 	public static void load(MinecraftServer server) {
 		players.clear();
+		pendingAssign.clear();
 		file = server.getWorldPath(LevelResource.ROOT).resolve("specialtysmp").resolve("data.json");
 		graceRemainingMs = -1;
 		try {
@@ -44,6 +48,7 @@ public final class DataStore {
 					Save s = GSON.fromJson(r, Save.class);
 					if (s != null) {
 						graceRemainingMs = s.graceRemainingMs;
+						if (s.pendingAssign != null) pendingAssign.putAll(s.pendingAssign);
 						if (s.players != null) {
 							for (Map.Entry<String, PlayerData> e : s.players.entrySet()) {
 								try {
@@ -88,6 +93,7 @@ public final class DataStore {
 			Files.createDirectories(file.getParent());
 			Save s = new Save();
 			s.graceRemainingMs = graceRemainingMs;
+			s.pendingAssign.putAll(pendingAssign);
 			for (Map.Entry<UUID, PlayerData> e : players.entrySet()) {
 				s.players.put(e.getKey().toString(), e.getValue());
 			}
